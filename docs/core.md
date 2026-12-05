@@ -8,7 +8,7 @@
 |---|---|---|
 | `platform` | Rust（Tauri）が WebView に入れる OS の事実の読み方（`injectedPlatform`・`osName`・`isTauri`・`isAndroid`・`isLinuxDesktop`・`isDesktopWindowsOrLinuxTauri`） | グローバルの名前は `configurePlatform` で決める（下） |
 | `storage` | `localStorage`・`sessionStorage` を包む（使えない環境で例外にしない）。`setItemOrThrow` は容量不足を呼び出し元へ返す | 直接の `localStorage` 利用は、アプリでこれだけに寄せる |
-| `localKeys` | 登録された localStorage のキーの照合（`findRegisteredKey`） | 登録の表そのものはアプリが持つ |
+| `localKeys` | 登録された localStorage のキーの照合（`findRegisteredKey`）と、登録の 1 件の基本の型（`LocalKeyEntry<Kind>`） | 登録の表そのものはアプリが持つ。規則を試験で止める走査は `testing/localKeysScan`（下） |
 | `nativeInvoke` | `invokeNative(plugin, cmd, args)` で Tauri のプラグインを呼ぶ | プラグイン名の型はアプリが決める（文字列） |
 | `foreground` | ウィンドウに戻ったとき（focus・visibilitychange）に呼ぶ | 返り値で外す |
 | `refreshGate` | 読み直しを最短の間隔で間引く | 失敗しても記録は残す |
@@ -77,3 +77,9 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' }); // 既定は __APP_PLAT
 - Android のシステムバー（`plugin:system-bars`）・診断ログ（`disnans.diagLog`・notifier の Kotlin 側）: アプリごとの Tauri プラグインと結び付いているので、まだ移していない。
 - 日付・サイズの書式（`format`）: 現在は `@3pino/explorer-kit` を使う。土台に入れると依存が増えるため、移していない。
 - エラーの文言（`errors`）・Enter キーの動作（`enterKeys`）・画面の向き（`orientation`）・画面の遷移の履歴（`navHistory`）: アプリの言葉・形そのもの。
+
+## 試験の道具（testing）
+
+`@3pino/app-kit-web/testing/<名前>`。アプリの**試験だけ**が使う（Node の `fs` を使う。画面のコードからは読まない）。
+
+- `localKeysScan`: localStorage の規則を止める走査。`readSourceFiles(srcDir, { skipDirs })` でソースを読み、`directStorageUses(files, allowed)`（直接の `localStorage` の使い）・`unregisteredKeys(files, '<接頭辞>.', LOCAL_KEYS)`（登録に無いキー）・`duplicateKeys(LOCAL_KEYS)`（二重の登録）が、問題の行を返す。アプリの試験は `expect(…).toEqual([])` で止める。

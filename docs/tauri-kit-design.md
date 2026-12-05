@@ -1,4 +1,4 @@
-# Rust / Tauri 側の共有（設計メモ。コードは未移動）
+# Rust / Tauri 側の共有（設計メモ。apk-updater だけ移動済み）
 
 対象: disnans の `app/src-tauri/plugins/apk-updater`（約 2.5k 行）・`plugins/system-bars`（約 2.3k 行）・`src/os_drop*.rs`（約 1.2k 行）・`platform.rs`。
 
@@ -24,4 +24,6 @@
 
 ## 今はやらないこと
 
-コードの移動は行わない。disnans 内の plugin はそのまま。JS 側の口（UpdateBackend・dropFiles の Tauri 呼び出し）だけ、先に土台へ移した。
+`apk-updater` は、`3pino/tauri-kit` の `crates/apk-updater` に移した（disnans・fixplor・offsave が使う。plugin 識別子は `apk-updater`、取ってよいリポジトリは `tauri.conf.json` の `plugins.apk-updater.repo`）。disnans の MediaStore の保存・開く操作は、disnans 固有なので、disnans の `plugins/media-store` に分けた。
+
+`system-bars`・`os-drop`・`platform` は、まだ移さない。JS 側の口（UpdateBackend・dropFiles の Tauri 呼び出し）は、先に土台へ移した。

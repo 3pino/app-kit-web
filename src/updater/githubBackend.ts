@@ -1,0 +1,112 @@
+// GitHub のリリースと Tauri の updater を使う UpdateBackend（アプリごとの違いは、リポジトリ名と kind だけ）。
+//  - デスクトップ: Tauri の updater（latest.json の署名を、tauri.conf.json の公開鍵で確かめる）と、入れ替えたあとの再起動。
+//  - Android: GitHub の最新のリリースから APK を探し、共通のプラグイン（3pino/tauri-kit の apk-updater）で取って、インストーラーへ渡す。
+//    取ってよい場所は、tauri.conf.json の plugins.apk-updater.repo（アプリのリリースだけ）。署名の照合はインストーラーが行う。
+// Tauri の API は、使うときに読み込む（Tauri 以外・試験では読まれない）。
+import { isAndroid } from '../core/platform';
+import { invokeNative } from '../core/nativeInvoke';
+import type { AndroidRelease } from './types';
+import type { UpdateBackend } from './updater.svelte';
+
+export type GithubUpdateBackendOptions = {
+  /** リリースを置く GitHub のリポジトリ（`owner/name`）。tauri.conf.json の `plugins.apk-updater.repo` と同じにする */
+  repo: string;
+  /** 更新の仕組み。既定は Android なら 'android'、それ以外は 'desktop' */
+  kind?: () => 'desktop' | 'android' | 'none';
+  /**
+   * 版（`1.2.3`）から APK の名前を作る。GitHub の API が使えないとき（回数の上限）に、リリースの資産の名前を知るために使う。
+   * 既定は `<リポジトリ名>_<版>_android-arm64.apk`
+   */
+  apkName?: (version: string) => string;
+};
+
+type Progress = { downloaded: number; total: number | null };
+
+const PLUGIN = 'apk-updater';
+
+/** 最新のリリースのページ（手で入れるときに開く） */
+export function releasesUrl(repo: string): string {
+  return `https://github.com/${repo}/releases/latest`;
+}
+
+/** GitHub の API の、最新のリリースのアドレス */
+export function latestApiUrl(repo: string): string {
+  return `https://api.github.com/repos/${repo}/releases/latest`;
+}
+
+export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): UpdateBackend {
+  const { repo } = opts;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new Error(`repo は owner/name の形にしてください: ${repo}`);
+  const kind = opts.kind ?? (() => (isAndroid() ? 'android' : 'desktop'));
+  const apkName = opts.apkName ?? ((version: string) => `${repo.split('/')[1]}_${version}_android-arm64.apk`);
+
+  // Android の口は、Android 以外では呼ばれない前提（呼ばれたら断る）
+  const guard = (): void => {
+    if (kind() !== 'android') throw new Error('Android 以外では、この操作は使えません');
+  };
+
+  /**
+   * 「最新のリリース」のページの転送先（タグ）をデバイス側で読み、APK のアドレスを組み立てる。
+   * GitHub の API（未認証は 1 時間に 60 回まで）の上限にかからない
+   */
+  async function latestWithoutApi(): Promise<AndroidRelease> {
+    const { tag } = await invokeNative<{ tag: string }>(PLUGIN, 'latest_tag');
+    const name = apkName(tag.replace(/^v/, ''));
+    return {
+      tag_name: tag,
+      body: null,
+      assets: [{ name, browser_download_url: `https://github.com/${repo}/releases/download/${tag}/${name}` }],
+    };
+  }
+
+  return {
+    kind,
+    async version() {
+      const { getVersion } = await import('@tauri-apps/api/app');
+      return getVersion();
+    },
+    async checkDesktop() {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check({ headers: { 'Cache-Control': 'no-cache' } });
+      return update ?? null;
+    },
+    async relaunch() {
+      const { relaunch } = await import('@tauri-apps/plugin-process');
+      await relaunch();
+    },
+    async fetchLatestAndroid(): Promise<AndroidRelease> {
+      guard();
+      // 同じ IP の他の人が使うと、API は 403・429 になる。つながらないときや上限に当たったときは、API を使わない方法に切り替える
+      let res: Response;
+      try {
+        res = await fetch(latestApiUrl(repo), { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      } catch {
+        return latestWithoutApi();
+      }
+      if (res.status === 404) throw new Error('リリースが見つかりません');
+      if (res.status === 403 || res.status === 429) return latestWithoutApi();
+      if (!res.ok) throw new Error(`GitHub に接続できません (HTTP ${res.status})`);
+      return (await res.json()) as AndroidRelease;
+    },
+    async canInstallAndroid() {
+      guard();
+      const { granted } = await invokeNative<{ granted: boolean }>(PLUGIN, 'can_install');
+      return granted;
+    },
+    async openInstallSettings() {
+      guard();
+      await invokeNative(PLUGIN, 'open_install_settings');
+    },
+    async downloadAndInstallAndroid(url, onProgress) {
+      guard();
+      const { Channel } = await import('@tauri-apps/api/core');
+      const channel = new Channel<Progress>();
+      channel.onmessage = (p) => onProgress(p);
+      await invokeNative(PLUGIN, 'download_and_install', { url, onProgress: channel });
+    },
+    async openReleasePage() {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(releasesUrl(repo));
+    },
+  };
+}

@@ -42,7 +42,7 @@ MIT（[LICENSE](LICENSE)）。
 
 ## v0.2.0 で増えたもの
 
-- `@3pino/app-kit-web/updater`: アップデートの状態の機械（`Updater`）・判定（`updateCheck`）・裏の確認（`startUpdateWatch`。起動時・6 時間おき・フォーカス復帰で確認し、新しい版を 1 回だけ `notify(version)` で知らせる。保存キーは `keyPrefix` から作る）・状態の型。仕組みへの口は `UpdateBackend`（アプリが作る。Tauri のアップデーターや APK の取得）。設定の「バージョン」の行とアップデートの表示・操作は `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。Section で包むのは置く側）。
+- `@3pino/app-kit-web/updater`: アップデートの状態の機械（`Updater`）・判定（`updateCheck`）・裏の確認（`startUpdateWatch`。起動時・6 時間おき・フォーカス復帰で確認し、新しい版を 1 回だけ `notify(version)` で知らせる。保存キーは `keyPrefix` から作る）・状態の型。仕組みへの口は `UpdateBackend`。GitHub のリリースと Tauri の updater を使うアプリは、`createGithubUpdateBackend({ repo: 'owner/name' })` で作れる（Android は 3pino/tauri-kit の `apk-updater` を呼ぶ。GitHub の API が上限（403・429）のときは、`latest_tag` でタグを読む。`@tauri-apps/plugin-updater`・`plugin-process`・`plugin-opener` が要る）。設定の「バージョン」の行とアップデートの表示・操作は `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。Section で包むのは置く側）。
 - `@3pino/app-kit-web/settings`: 設定の 1 項目の部品（`SettingsField.svelte`）と、項目の決まり（`SettingBinding`・`SettingControl`）。読み書きはアプリが渡す。ホットキーの画面（`HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））。操作の一覧・いまのキー・保存は props で渡す（決まりは `core/hotkeyBook`）。
 - `@3pino/app-kit-web/core/dropFiles`: OS のドロップ（Linux・Windows のネイティブのパス）の部品。Tauri の呼び出しは必要になったときに読む（peer の `@tauri-apps/api`・`@tauri-apps/plugin-fs`）。
 
