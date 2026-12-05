@@ -4,6 +4,7 @@ export * from './storage';
 export * from './nativeInvoke';
 export * from './localKeys';
 export * from './foreground';
+export * from './haptics';
 export * from './refreshGate';
 export * from './semver';
 export * from './escape';

@@ -11,6 +11,7 @@
 | `localKeys` | 登録された localStorage のキーの照合（`findRegisteredKey`）と、登録の 1 件の基本の型（`LocalKeyEntry<Kind>`） | 登録の表そのものはアプリが持つ。規則を試験で止める走査は `testing/localKeysScan`（下） |
 | `nativeInvoke` | `invokeNative(plugin, cmd, args)` で Tauri のプラグインを呼ぶ | プラグイン名の型はアプリが決める（文字列） |
 | `foreground` | ウィンドウに戻ったとき（focus・visibilitychange）に呼ぶ | 返り値で外す |
+| `haptics` | `createHaptics({ isEnabled, subscribe? })` → `{ vibrate, sync, start }`。操作の合図の短い振動。Tauri の Android ではネイティブ（`tauri-plugin-haptics`。サイレント・集中モードでも止める）、それ以外は `navigator.vibrate` | `setHaptics(haptics.vibrate)` で `ui-kit-web` の部品の振動も同じにする。`start()` は起動時・前面復帰・設定変更で、設定をネイティブへ送る |
 | `refreshGate` | 読み直しを最短の間隔で間引く | 失敗しても記録は残す |
 | `semver` | 版の比較（`compareVersions`）。解釈できなければ null | `v` 付き・プレリリースを扱う |
 | `escape` | Esc の順（上に開いているものを先に閉じる）の判定 | DOM の要素の有無は呼び出し側が渡す |
