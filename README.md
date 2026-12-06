@@ -46,4 +46,4 @@ MIT（[LICENSE](LICENSE)）。
 - `@3pino/app-kit-web/settings`: 設定の 1 項目の部品（`SettingsField.svelte`）と、項目の決まり（`SettingBinding`・`SettingControl`）。読み書きはアプリが渡す。ホットキーの画面（`HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））。操作の一覧・いまのキー・保存は props で渡す（決まりは `core/hotkeyBook`）。
 - `@3pino/app-kit-web/core/dropFiles`: OS のドロップ（Linux・Windows のネイティブのパス）の部品。Tauri の呼び出しは必要になったときに読む（peer の `@tauri-apps/api`・`@tauri-apps/plugin-fs`）。
 
-Rust 側の共有の設計は [docs/tauri-kit-design.md](docs/tauri-kit-design.md)（コードは未移動）。
+Rust・Kotlin 側（`apk-updater`・`haptics`・単一インスタンス・デバイスの事実の注入など）は、[3pino/tauri-kit](https://github.com/3pino/tauri-kit)。まだ移していないものと、移すときの注意は [docs/tauri-kit-design.md](docs/tauri-kit-design.md)。
