@@ -15,7 +15,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx --yes -p github:3pino/works#v0.11.0 check-docs
-      - run: npx --yes -p github:3pino/works#v0.11.0 check-typos
+      - run: npx --yes -p github:3pino/works#v0.12.0 check-docs
+      - run: npx --yes -p github:3pino/works#v0.12.0 check-typos
       - run: npm run check
       - run: npm test
