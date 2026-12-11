@@ -1,8 +1,8 @@
 // 拡大表示のビューアー（画像・PDF など。components/viewers/）が共通で使う、指・マウスの操作の受け口（Svelte の action）。
 // 受けるのは「ピンチ（2 本指）・1 本指の移動・タップ／ダブルタップ・Ctrl+ホイール（トラックパッドのピンチ）」。
 // 倍率や位置の計算は、受け取った側（ビューアー）が持つ。
-// - タッチは Touch Events で受ける（2 本指の touchmove を止めて、ブラウザーのスクロール・拡大に取られないようにするため。
-//   Pointer Events は、ブラウザーがスクロールを始めると pointercancel で切れる）
+// - タッチは Touch Events で受ける（2 本指の touchmove を止めて、ブラウザのスクロール・拡大に取られないようにするため。
+//   Pointer Events は、ブラウザがスクロールを始めると pointercancel で切れる）
 // - マウスは Pointer Events（ドラッグで移動、ダブルクリックで拡大）
 // - Ctrl+ホイールは、トラックパッドのピンチもこれで届く。小さい量が続けて届くので、量に比例して拡大する
 
@@ -23,7 +23,7 @@ export type ZoomGestureOptions = {
   /** Ctrl+ホイール。factor は倍率の掛け算（1 より大きいと拡大） */
   wheel?(factor: number, p: Point): void;
   /**
-   * 1 本指の動きをこちらで受けるか（受けるとブラウザーのスクロールと、拡大表示の左右のスワイプは起きない）。
+   * 1 本指の動きをこちらで受けるか（受けるとブラウザのスクロールと、拡大表示の左右のスワイプは起きない）。
    * 省略すると受けない。2 本指は常に受ける
    */
   panOne?(): boolean;
@@ -88,7 +88,7 @@ export function zoomGesture(node: HTMLElement, initial: ZoomGestureOptions) {
     restart();
   }
 
-  /** 動いた。返り値は、この動きをこちらで受けたか（受けたらブラウザーの既定の動きを止める） */
+  /** 動いた。返り値は、この動きをこちらで受けたか（受けたらブラウザの既定の動きを止める） */
   function moved(id: number, p: Point): boolean {
     if (!points.has(id) || !first) return false;
     points.set(id, p);

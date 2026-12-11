@@ -2,7 +2,7 @@
 
 3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。[disnans](https://github.com/3pino/disnans)・[fixplor](https://github.com/3pino/fixplor) が使う予定です。
 
-- **`@3pino/app-kit-web/core`（と `core/<名前>`）**: 画面に依らない TypeScript。DOM かブラウザーの API にだけ頼る。一覧と各モジュールの役目は [docs/core.md](docs/core.md)。
+- **`@3pino/app-kit-web/core`（と `core/<名前>`）**: 画面に依らない TypeScript。DOM かブラウザの API にだけ頼る。一覧と各モジュールの役目は [docs/core.md](docs/core.md)。
 - **`@3pino/app-kit-web/shell`**: 画面の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）と、部品 `shell/Toasts.svelte`・`shell/ConfirmDialog.svelte`。[docs/shell.md](docs/shell.md)。
 
 ## 配り方

@@ -1,6 +1,6 @@
 # core（TypeScript の土台）
 
-`@3pino/app-kit-web/core/<名前>` で読む。どれも DOM かブラウザーの API にだけ頼り、Svelte の部品は持たない（`/shell` の部品を除く）。
+`@3pino/app-kit-web/core/<名前>` で読む。どれも DOM かブラウザの API にだけ頼り、Svelte の部品は持たない（`/shell` の部品を除く）。
 
 ## 何がどこにあるか
 
@@ -16,7 +16,7 @@
 | `semver` | 版の比較（`compareVersions`）。解釈できなければ null | `v` 付き・プレリリースを扱う |
 | `escape` | Esc の順（上に開いているものを先に閉じる）の判定 | DOM の要素の有無は呼び出し側が渡す |
 | `contextMenu` | WebView の右クリックのメニューを止める（入力欄の中は残す） | 文書全体で 1 回 |
-| `externalLink` | Tauri で既定のブラウザーへ開くリンクの判定 | 同じオリジンと http(s) だけ |
+| `externalLink` | Tauri で既定のブラウザへ開くリンクの判定 | 同じオリジンと http(s) だけ |
 | `viewport` | `--app-height`（キーボードで縮む高さ）・ピンチなどの拡大を止める | |
 | `clipboard` | 文字列をクリップボードへ（Clipboard API が無ければ `execCommand`） | ユーザー操作の中から呼ぶ |
 | `dropGuard` | ファイルのドロップで WebView が移動するのを止める | 文字のドロップは残す |

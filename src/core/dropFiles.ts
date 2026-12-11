@@ -92,7 +92,7 @@ export async function readDroppedFiles(paths: string[]): Promise<{ files: File[]
 
 // ---- OS からのフォルダ・ファイルのドロップ（エクスプローラーのコピー用の入力）----
 // Linux（ネイティブのドロップ）: Rust が根を覚え、JS は根の中だけを列挙・読む（os_drop.rs）。
-// Windows（HTML5 のドロップ）: webkitGetAsEntry でフォルダの中まで走査する（ブラウザーの API）。
+// Windows（HTML5 のドロップ）: webkitGetAsEntry でフォルダの中まで走査する（ブラウザの API）。
 // どちらも同じ形で返す: rel は最初の名前から始まり `/` で区切る。空のフォルダも入る。読むのは read() を呼んだときだけ。
 
 /** OS からドロップされた 1 つの項目（フォルダは中身も含めて平らに並ぶ。親が先） */

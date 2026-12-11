@@ -5,7 +5,7 @@ import type { AndroidRelease, DesktopUpdate, UpdateState } from './types';
 // 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend の口の向こう。アプリが渡す。
 
 export type UpdateBackend = {
-  /** 更新の仕組み。'none' なら何もしない（ブラウザーの開発など） */
+  /** 更新の仕組み。'none' なら何もしない（ブラウザの開発など） */
   kind(): 'desktop' | 'android' | 'none';
   /** いまの版（取れなければ例外。表示できないだけなので呼び出し側は無視してよい） */
   version(): Promise<string>;

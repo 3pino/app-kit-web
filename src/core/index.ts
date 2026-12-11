@@ -1,4 +1,4 @@
-// 土台（ブラウザーとネイティブの橋・ストレージ・画面の決まり）の入口。個別に読むなら `@3pino/app-kit-web/core/<名前>`。
+// 土台（ブラウザとネイティブの橋・ストレージ・画面の決まり）の入口。個別に読むなら `@3pino/app-kit-web/core/<名前>`。
 export * from './platform';
 export * from './storage';
 export * from './nativeInvoke';
