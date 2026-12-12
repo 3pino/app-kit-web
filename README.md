@@ -1,6 +1,6 @@
 # @3pino/app-kit-web
 
-3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。[disnans](https://github.com/3pino/disnans)・[fixplor](https://github.com/3pino/fixplor) が使う予定です。
+3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。使っているアプリと、ほかの共通パッケージとの分担は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md)。
 
 - **`@3pino/app-kit-web/core`（と `core/<名前>`）**: 画面に依らない TypeScript。DOM かブラウザの API にだけ頼る。一覧と各モジュールの役目は [docs/core.md](docs/core.md)。
 - **`@3pino/app-kit-web/shell`**: 画面の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）と、部品 `shell/Toasts.svelte`・`shell/ConfirmDialog.svelte`。[docs/shell.md](docs/shell.md)。
@@ -30,7 +30,7 @@ npm run check   # svelte-check（型と Svelte）
 npm test        # vitest（jsdom の部品の試験を含む）
 ```
 
-依存の `@3pino/design-system` と `@3pino/ui-kit-web` は、開発では隣のリポジトリを `file:` で指しています（`package.json` の devDependencies）。公開のときは、タグの版に戻してください。
+依存の `@3pino/design-system` と `@3pino/ui-kit-web` は、`package.json` の devDependencies にタグで固定しています（works の `check-pins` で最新にする）。隣のリポジトリの変更を試すときだけ `file:` にしてよく、push の前にタグに戻します。
 
 ## 持たないもの
 
@@ -40,10 +40,10 @@ npm test        # vitest（jsdom の部品の試験を含む）
 
 MIT（[LICENSE](LICENSE)）。
 
-## v0.2.0 で増えたもの
+## そのほかの入口
 
 - `@3pino/app-kit-web/updater`: アップデートの状態の機械（`Updater`）・判定（`updateCheck`）・裏の確認（`startUpdateWatch`。起動時・6 時間おき・フォーカス復帰で確認し、新しい版を 1 回だけ `notify(version)` で知らせる。保存キーは `keyPrefix` から作る）・状態の型。仕組みへの口は `UpdateBackend`。GitHub のリリースと Tauri の updater を使うアプリは、`createGithubUpdateBackend({ repo: 'owner/name' })` で作れる（Android は 3pino/tauri-kit の `apk-updater` を呼ぶ。GitHub の API が上限（403・429）のときは、`latest_tag` でタグを読む。`@tauri-apps/plugin-updater`・`plugin-process`・`plugin-opener` が要る）。設定の「バージョン」の行とアップデートの表示・操作は `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。Section で包むのは置く側）。
 - `@3pino/app-kit-web/settings`: 設定の 1 項目の部品（`SettingsField.svelte`）と、項目の決まり（`SettingBinding`・`SettingControl`）。読み書きはアプリが渡す。ホットキーの画面（`HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））。操作の一覧・いまのキー・保存は props で渡す（決まりは `core/hotkeyBook`）。
 - `@3pino/app-kit-web/core/dropFiles`: OS のドロップ（Linux・Windows のネイティブのパス）の部品。Tauri の呼び出しは必要になったときに読む（peer の `@tauri-apps/api`・`@tauri-apps/plugin-fs`）。
 
-Rust・Kotlin 側（`apk-updater`・`haptics`・単一インスタンス・デバイスの事実の注入など）は、[3pino/tauri-kit](https://github.com/3pino/tauri-kit)。まだ移していないものと、移すときの注意は [docs/tauri-kit-design.md](docs/tauri-kit-design.md)。
+Rust・Kotlin 側（`apk-updater`・`haptics`・`pinohub`・単一インスタンス・デバイスの事実の注入など）は、[3pino/tauri-kit](https://github.com/3pino/tauri-kit)。tauri-kit に足すときの注意は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md#tauri-kit-に足すときの注意)。

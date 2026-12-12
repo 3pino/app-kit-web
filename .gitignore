@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.tgz
+
+# Local only (not in the repository)
+/AGENTS.md
+/FEEDBACKS.md
