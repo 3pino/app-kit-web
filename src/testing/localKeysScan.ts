@@ -8,18 +8,22 @@ import { findRegisteredKey, type KeyRule } from '../core/localKeys';
 export type SourceFile = { /** srcDir からの相対（区切りは `/`） */ rel: string; text: string };
 
 /**
- * srcDir の下の `.ts`・`.svelte`（`.test.ts` と skipDirs は除く）を読む。
+ * srcDir の下のファイル（`.test.ts` と skipDirs は除く）を読む。既定の拡張子は `.ts`・`.svelte`。
  * skipDirs は srcDir からの相対（例: `test-support`）
  */
-export function readSourceFiles(srcDir: string, opts: { skipDirs?: readonly string[] } = {}): SourceFile[] {
+export function readSourceFiles(
+  srcDir: string,
+  opts: { skipDirs?: readonly string[]; extensions?: readonly string[] } = {},
+): SourceFile[] {
   const skip = new Set((opts.skipDirs ?? []).map((d) => join(srcDir, d)));
+  const exts = opts.extensions ?? ['.ts', '.svelte'];
   const out: SourceFile[] = [];
   const walk = (dir: string): void => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (skip.has(path)) continue;
       if (statSync(path).isDirectory()) walk(path);
-      else if ((name.endsWith('.ts') || name.endsWith('.svelte')) && !name.endsWith('.test.ts')) {
+      else if (exts.some((e) => name.endsWith(e)) && !name.endsWith('.test.ts')) {
         out.push({ rel: relative(srcDir, path).split('\\').join('/'), text: readFileSync(path, 'utf8') });
       }
     }

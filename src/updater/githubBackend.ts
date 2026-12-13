@@ -3,10 +3,10 @@
 //  - Android: GitHub の最新のリリースから APK を探し、共通のプラグイン（3pino/tauri-kit の apk-updater）で取って、インストーラーへ渡す。
 //    取ってよい場所は、tauri.conf.json の plugins.apk-updater.repo（アプリのリリースだけ）。署名の照合はインストーラーが行う。
 // Tauri の API は、使うときに読み込む（Tauri 以外・試験では読まれない）。
-import { isAndroid } from '../core/platform';
+import { isAndroid, isTauri } from '../core/platform';
 import { invokeNative } from '../core/nativeInvoke';
 import type { AndroidRelease } from './types';
-import type { UpdateBackend } from './updater.svelte';
+import { Updater, type UpdateBackend } from './updater.svelte';
 
 export type GithubUpdateBackendOptions = {
   /** リリースを置く GitHub のリポジトリ（`owner/name`）。tauri.conf.json の `plugins.apk-updater.repo` と同じにする */
@@ -109,4 +109,9 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
       await openUrl(releasesUrl(repo));
     },
   };
+}
+
+/** Creates an Updater wired to GitHub releases and Tauri/APK updates. */
+export function createGithubUpdater(opts: GithubUpdateBackendOptions, supported = isTauri()): Updater {
+  return new Updater(createGithubUpdateBackend(opts), supported);
 }

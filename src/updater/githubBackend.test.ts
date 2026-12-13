@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   android: false,
+  tauri: false,
   invoke: vi.fn(),
   check: vi.fn(),
   relaunch: vi.fn(),
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   getVersion: vi.fn(),
   channels: [] as { onmessage: ((p: unknown) => void) | null }[],
 }));
-vi.mock('../core/platform', () => ({ isAndroid: () => mocks.android }));
+vi.mock('../core/platform', () => ({ isAndroid: () => mocks.android, isTauri: () => mocks.tauri }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...a: unknown[]) => mocks.invoke(...a),
   Channel: class {
@@ -24,12 +25,13 @@ vi.mock('@tauri-apps/plugin-updater', () => ({ check: mocks.check }));
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: mocks.relaunch }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: mocks.openUrl }));
 
-import { createGithubUpdateBackend, latestApiUrl, releasesUrl } from './githubBackend';
+import { createGithubUpdateBackend, createGithubUpdater, latestApiUrl, releasesUrl } from './githubBackend';
 
 const REPO = '3pino/sample';
 
 beforeEach(() => {
   mocks.android = false;
+  mocks.tauri = false;
   mocks.channels.length = 0;
   for (const m of [mocks.invoke, mocks.check, mocks.relaunch, mocks.openUrl, mocks.getVersion]) m.mockReset();
 });
@@ -143,5 +145,19 @@ describe('createGithubUpdateBackend（Android）', () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke).toHaveBeenCalledWith('plugin:apk-updater|download_and_install', expect.objectContaining({ url }));
     expect(seen).toEqual([{ downloaded: 5, total: 10 }]);
+  });
+});
+
+describe('createGithubUpdater', () => {
+  it('defaults supported to isTauri() and allows an explicit override', async () => {
+    expect(createGithubUpdater({ repo: REPO }).supported).toBe(false);
+    mocks.tauri = true;
+    const u = createGithubUpdater({ repo: REPO });
+    expect(u.supported).toBe(true);
+    mocks.getVersion.mockResolvedValue('0.1.0');
+    mocks.check.mockResolvedValue(undefined);
+    await u.check();
+    expect(u.state.kind).toBe('latest');
+    expect(createGithubUpdater({ repo: REPO }, false).supported).toBe(false);
   });
 });

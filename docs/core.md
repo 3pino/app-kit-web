@@ -83,4 +83,5 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' }); // 既定は __APP_PLAT
 
 `@3pino/app-kit-web/testing/<名前>`。アプリの**試験だけ**が使う（Node の `fs` を使う。画面のコードからは読まない）。
 
-- `localKeysScan`: localStorage の規則を止める走査。`readSourceFiles(srcDir, { skipDirs })` でソースを読み、`directStorageUses(files, allowed)`（直接の `localStorage` の使い）・`unregisteredKeys(files, '<接頭辞>.', LOCAL_KEYS)`（登録に無いキー）・`duplicateKeys(LOCAL_KEYS)`（二重の登録）が、問題の行を返す。アプリの試験は `expect(…).toEqual([])` で止める。
+- `localKeysScan`: localStorage の規則を止める走査。`readSourceFiles(srcDir, { skipDirs, extensions })` でソースを読み、`directStorageUses(files, allowed)`（直接の `localStorage` の使い）・`unregisteredKeys(files, '<接頭辞>.', LOCAL_KEYS)`（登録に無いキー）・`duplicateKeys(LOCAL_KEYS)`（二重の登録）が、問題の行を返す。アプリの試験は `expect(…).toEqual([])` で止める。
+- `overflowScan`: `.svelte`・`.css` に自前の `overflow` / `overflow-x` / `overflow-y`（`auto`・`scroll`）が無いことを確かめる走査（`@3pino/design-system` の `.scroll`・`.scroll-x` を使う）。`findScrollOverflows(srcDir, { skipDirs })` が問題の行を返す。

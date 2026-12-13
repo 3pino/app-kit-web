@@ -4,4 +4,4 @@ export * from './types';
 export * from './updateCheck';
 export * from './updateWatch';
 export { Updater, type UpdateBackend } from './updater.svelte';
-export { createGithubUpdateBackend, releasesUrl, latestApiUrl, type GithubUpdateBackendOptions } from './githubBackend';
+export { createGithubUpdateBackend, createGithubUpdater, releasesUrl, latestApiUrl, type GithubUpdateBackendOptions } from './githubBackend';
