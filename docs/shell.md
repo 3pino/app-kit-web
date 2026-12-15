@@ -15,7 +15,7 @@
 
 ## TabUi（タブのあるアプリの状態）
 
-`new TabUi<タブの型>(ホームのタブ, shell?)`。Offsave・Pinohub・Widfull の `ui` の土台。アプリは継承して、自分の状態（設定のサブ画面など）を足す。
+`new TabUi<タブの型>(ホームのタブ, shell?)`。Pinohub・Offsave・Widfull の `ui` の土台。アプリは継承して、自分の状態（設定のサブ画面など）を足す。
 
 - **タブ**: `tab`。`selectTab(tab)` はタブを替え、`tabChanged(tab)`（アプリが上書きする。設定のサブ画面を閉じるなど）を呼んでから、開いている層を新しい順に閉じる。
 - **幅**: `isMobile` は `MOBILE_QUERY`（`(max-width: 767px)`）に合わせて変わる。
