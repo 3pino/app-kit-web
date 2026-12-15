@@ -13,6 +13,47 @@
 
 `nav` は呼び出し側の遷移の履歴（タブ・パネルなど）。Shell は履歴を持たないので、アプリが遷移を決める。
 
+## TabUi（タブのあるアプリの状態）
+
+`new TabUi<タブの型>(ホームのタブ, shell?)`。offsave・pinohub・widfull の `ui` の土台。アプリは継承して、自分の状態（設定のサブ画面など）を足す。
+
+- **タブ**: `tab`。`selectTab(tab)` はタブを替え、`tabChanged(tab)`（アプリが上書きする。設定のサブ画面を閉じるなど）を呼んでから、開いている層を新しい順に閉じる。
+- **幅**: `isMobile` は `MOBILE_QUERY`（`(max-width: 767px)`）に合わせて変わる。
+- **戻る操作の層**: `pushLayer(close)` は外すための関数を返す（2 回呼んでもよい）。層の配列はリアクティブにしないので、`$effect` の中から呼んでも、その effect を作り直さない。`depth()` は「層の数 + ホーム以外のタブなら 1」。`back()` は新しい層を外してから `close` を呼び、層がなければホームへ戻る。どちらもなければ false。
+- **トースト・確認**: `toast()`・`confirm()` は `shell` に委ねる。
+
+```ts
+class Ui extends TabUi<Tab> {
+  settingsSub = $state<SettingsSub | null>(null);
+  protected tabChanged(tab: Tab) {
+    if (tab !== 'settings') this.settingsSub = null;
+  }
+}
+export const ui = new Ui('home');
+```
+
+## startAppShell（App.svelte の起動処理）
+
+App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・更新の確認（`update` を渡したとき）・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I。デスクトップの Tauri だけ）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
+
+```ts
+startAppShell({
+  nav: ui,
+  depthKey: 'offsaveDepth',
+  update: { updater, keyPrefix: 'offsave', notify: (v) => ui.toast(`新しいバージョン v${v} があります`) },
+  confirmLayer: { request: () => ui.shell.confirmReq, pushLayer: (close) => ui.pushLayer(close) },
+});
+```
+
+アプリごとの違いはオプションで残す:
+
+| オプション | 既定 | 違い |
+| --- | --- | --- |
+| `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。disnans）、`'always'` はどこでも |
+| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（disnans） |
+| `devtoolsF12` | `true` | false で Ctrl+Shift+I だけ（F12 を別に使うアプリ） |
+| `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（pinohub） |
+
 ## Toasts.svelte
 
 ```svelte
