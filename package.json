@@ -33,6 +33,14 @@
       "types": "./src/updater/*.ts",
       "default": "./src/updater/*.ts"
     },
+    "./android": {
+      "types": "./src/android/index.ts",
+      "default": "./src/android/index.ts"
+    },
+    "./android/*.svelte": {
+      "svelte": "./src/android/*.svelte",
+      "default": "./src/android/*.svelte"
+    },
     "./settings": {
       "types": "./src/settings/index.ts",
       "default": "./src/settings/index.ts"

@@ -1,0 +1,115 @@
+<script lang="ts">
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleX from '@lucide/svelte/icons/circle-x';
+  import Wrench from '@lucide/svelte/icons/wrench';
+  import Button from '@3pino/ui-kit-web/Button.svelte';
+  import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
+  import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
+  import { onMount } from 'svelte';
+  import { onForeground } from '../core/foreground';
+  import { fixErrorText, SHIZUKU_TEXT, shizukuBackend, type ChecksResult, type SettingId, type SettingsBackend } from './index';
+
+  // Android の設定の確認の一覧と、1 つの「直す」のボタン。足りないものは Shizuku を通して付ける（設定画面へは案内しない）。
+  // 開いたとき・アプリに戻ったときに確認し直す。Section で包むかどうかは、置く側が決める。Android 以外では置かない。
+
+  let {
+    items,
+    backend = shizukuBackend,
+    notify,
+    onchange,
+  }: {
+    /** 確認する設定（上から順に出す）。`id` は tauri-plugin-shizuku の設定の名前 */
+    items: { id: SettingId; name: string; description?: string }[];
+    /** 確認と「直す」の仕組み（既定は tauri-plugin-shizuku） */
+    backend?: SettingsBackend;
+    /** 「直す」の結果の知らせ（トーストなど） */
+    notify?: (text: string, kind?: 'info' | 'error') => void;
+    /** 確認・「直す」のたびに、結果を受ける（アプリの状態を読み直すなど） */
+    onchange?: (result: ChecksResult) => void;
+  } = $props();
+
+  let result = $state<ChecksResult | null>(null);
+  let fixing = $state(false);
+  let failed = $state(false);
+
+  const ids = $derived(items.map((i) => i.id));
+  const okOf = (id: SettingId): boolean | null => result?.items.find((r) => r.id === id)?.ok ?? null;
+  const errorOf = (id: SettingId): string | null =>
+    fixErrorText(result?.items.find((r) => r.id === id)?.error ?? null);
+  const missing = $derived(result ? result.items.some((r) => !r.ok) : false);
+  const shizukuState = $derived(result?.state ?? null);
+
+  function take(r: ChecksResult): void {
+    result = r;
+    onchange?.(r);
+  }
+
+  /** 確認し直す（置く側が bind:this で呼んでもよい） */
+  export async function refresh(): Promise<void> {
+    if (fixing) return;
+    try {
+      take(await backend.check(ids));
+      failed = false;
+    } catch {
+      failed = true;
+    }
+  }
+
+  async function fix(): Promise<void> {
+    fixing = true;
+    try {
+      const r = await backend.fix(ids);
+      take(r);
+      const left = r.items.filter((i) => !i.ok);
+      if (left.length === 0) notify?.('直しました');
+      else notify?.(fixErrorText(left[0].error) ?? '直せませんでした', 'error');
+    } catch (e) {
+      notify?.(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      fixing = false;
+    }
+  }
+
+  async function openShizuku(): Promise<void> {
+    if (!(await backend.openShizuku())) notify?.('Shizuku を開けませんでした', 'error');
+  }
+
+  onMount(() => {
+    void refresh();
+    return onForeground(() => void refresh());
+  });
+</script>
+
+<div class="setting-checks">
+  {#each items as item (item.id)}
+    {@const ok = okOf(item.id)}
+    <SettingRow
+      name={item.name}
+      description={ok === false ? (errorOf(item.id) ?? item.description) : item.description}
+      icon={ok ? CircleCheck : CircleX}
+    />
+  {/each}
+
+  {#if failed}
+    <StatusLine kind="error">確認できませんでした</StatusLine>
+  {:else if missing}
+    {#if shizukuState && shizukuState !== 'ready' && shizukuState !== 'no_permission'}
+      <StatusLine kind="warn">{SHIZUKU_TEXT[shizukuState]}</StatusLine>
+    {/if}
+    <div class="setting-checks-actions">
+      <Button variant="primary" icon={Wrench} disabled={fixing} onclick={fix}>{fixing ? '直しています…' : '直す'}</Button>
+      {#if result?.manager && (shizukuState === 'not_running' || shizukuState === 'denied' || shizukuState === 'too_old')}
+        <Button onclick={openShizuku}>Shizuku を開く</Button>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .setting-checks-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+</style>
