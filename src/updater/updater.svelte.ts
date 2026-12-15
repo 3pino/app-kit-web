@@ -2,7 +2,7 @@ import { isNewer } from '../core/semver';
 import type { AndroidRelease, DesktopUpdate, UpdateState } from './types';
 
 // アプリ自身のアップデート（デスクトップは Tauri のアップデーター、Android は APK を直接入れる）。
-// 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend の口の向こう。アプリが渡す。
+// 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend の向こう側。アプリが渡す。
 
 export type UpdateBackend = {
   /** 更新の仕組み。'none' なら何もしない（ブラウザの開発など） */

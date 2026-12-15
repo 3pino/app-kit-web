@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 試験用: 送り主の snippet を渡す Toasts（avatar の描き方を確かめる）
+  // 試験用: 送り主の snippet を渡す Toasts（avatar の描き方を確認する）
   import Toasts from '../shell/Toasts.svelte';
   import type { ShellToast } from '../shell/shell.svelte';
 

@@ -8,7 +8,7 @@
 //   haptics.start();                         // 起動時と前面に戻るたびに、設定をネイティブへ送る
 //   設定が変わるたびに haptics.sync();      // （subscribe を渡せば、start が購読する）
 //
-// ネイティブは、アプリの設定のほかに、サイレント・集中モードでも止める。WebView の標準の振動（長押しなど）にも同じ判断を効かせる。
+// ネイティブは、アプリの設定の他に、サイレント・集中モードでも止める。WebView の標準の振動（長押しなど）にも同じ判断を効かせる。
 import { onForeground } from './foreground';
 import { invokeNative } from './nativeInvoke';
 import { isAndroid, isTauri } from './platform';
@@ -16,7 +16,7 @@ import { isAndroid, isTauri } from './platform';
 export type HapticsOptions = {
   /** アプリの設定が「振動する」か。振動のたびと、ネイティブへ送るときに読む */
   isEnabled: () => boolean;
-  /** 設定の変更を知らせてもらう口。渡せば start が購読し、変わるたびに sync する。返り値で外す */
+  /** 設定の変更を知らせてもらう購読関数。渡せば start が購読し、変わるたびに sync する。返り値で外す */
   subscribe?: (notify: () => void) => () => void;
 };
 

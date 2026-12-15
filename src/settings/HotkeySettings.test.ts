@@ -125,7 +125,7 @@ describe('HotkeySettings', () => {
     });
     toggles()[0].click();
     await flush();
-    expect(document.querySelector('[data-command="close"]')!.textContent).toContain('同じキーが、ほかの操作にもあります: Ctrl+W（隠れた操作）');
+    expect(document.querySelector('[data-command="close"]')!.textContent).toContain('同じキーが、他の操作にもあります: Ctrl+W（隠れた操作）');
     expect(document.querySelector('[data-command="new"]')!.textContent).not.toContain('同じキー');
   });
 });
@@ -191,7 +191,7 @@ describe('HotkeySettings の選び方', () => {
 
   it('既定の文言（options なし）は、これまでと同じ', () => {
     mountWith({ conflicts: new Map([['Ctrl+N', ['new', 'x']]]), allNames: () => '隠れた' });
-    expect(document.querySelector('[data-command="new"]')!.textContent).toContain('同じキーが、ほかの操作にもあります: Ctrl+N（隠れた）');
+    expect(document.querySelector('[data-command="new"]')!.textContent).toContain('同じキーが、他の操作にもあります: Ctrl+N（隠れた）');
     expect(document.querySelector('button[aria-label="新規のキーを追加"]')).not.toBeNull();
   });
 

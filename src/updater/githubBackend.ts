@@ -1,5 +1,5 @@
 // GitHub のリリースと Tauri の updater を使う UpdateBackend（アプリごとの違いは、リポジトリ名と kind だけ）。
-//  - デスクトップ: Tauri の updater（latest.json の署名を、tauri.conf.json の公開鍵で確かめる）と、入れ替えたあとの再起動。
+//  - デスクトップ: Tauri の updater（latest.json の署名を、tauri.conf.json の公開鍵で確認する）と、入れ替えたあとの再起動。
 //  - Android: GitHub の最新のリリースから APK を探し、共通のプラグイン（3pino/tauri-kit の apk-updater）で取って、インストーラーへ渡す。
 //    取ってよい場所は、tauri.conf.json の plugins.apk-updater.repo（アプリのリリースだけ）。署名の照合はインストーラーが行う。
 // Tauri の API は、使うときに読み込む（Tauri 以外・試験では読まれない）。
@@ -40,7 +40,7 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
   const kind = opts.kind ?? (() => (isAndroid() ? 'android' : 'desktop'));
   const apkName = opts.apkName ?? ((version: string) => `${repo.split('/')[1]}_${version}_android-arm64.apk`);
 
-  // Android の口は、Android 以外では呼ばれない前提（呼ばれたら断る）
+  // Android 用の処理は、Android 以外では呼ばれない前提（呼ばれたら断る）
   const guard = (): void => {
     if (kind() !== 'android') throw new Error('Android 以外では、この操作は使えません');
   };

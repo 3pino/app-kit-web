@@ -53,8 +53,8 @@
 
   // 設定の「ホットキー」の画面: 操作ごとに、キーを複数決められる（追加・外す・既定に戻す）。
   // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、使う側が渡す（保存先・既定は、アプリの決まり）。
-  // 記録のあいだは、押したキーを、ほかの操作に渡さない（window の捕捉の段で止める。使う側にも onrecording で知らせる）。Esc も、ほかのキーと同じように記録できる。
-  // 記録をやめるのは、もう一度「＋」を押す・ほかを押してフォーカスが外れる、とき。マウスの「戻る」「進む」のボタンも記録できる。
+  // 記録のあいだは、押したキーを、他の操作に渡さない（window の捕捉の段で止める。使う側にも onrecording で知らせる）。Esc も、他のキーと同じように記録できる。
+  // 記録をやめるのは、もう一度「＋」を押す・他を押してフォーカスが外れる、とき。マウスの「戻る」「進む」のボタンも記録できる。
   // 節（まとまり）は、見出しを押して、開く・折りたたむ（初めは、折りたたんである）。`groups` を渡さなければ、節を作らず、ひとつの並びで出す。
   // ホットキーの決まり（Meta の扱い・Ctrl の書き方など）は `hotkeys`（core/hotkeys の HotkeyOptions）で渡す。
 
@@ -105,7 +105,7 @@
   const labelRemove = (name: string, key: string) => options?.labels?.remove?.(name, key) ?? `${name}の ${formatHotkey(key)} を外す`;
   const conflictTextOf = (clashes: { key: string; names: string[] }[]) =>
     options?.conflictText?.(clashes) ??
-    `同じキーが、ほかの操作にもあります: ${clashes.map((c) => `${formatHotkey(c.key)}（${c.names.join('・')}）`).join('、')}`;
+    `同じキーが、他の操作にもあります: ${clashes.map((c) => `${formatHotkey(c.key)}（${c.names.join('・')}）`).join('、')}`;
 
   const sequencesOn = $derived(options?.sequences ?? false);
   const searchOn = $derived(options?.search ?? false);
@@ -284,7 +284,7 @@
   );
   const nameOf = (id: string): string => allNames?.(id) ?? commands.find((c) => c.id === id)?.name ?? id;
 
-  /** その操作のキーのうち、ほかの操作とも重なっているもの（警告に出す） */
+  /** その操作のキーのうち、他の操作とも重なっているもの（警告に出す） */
   function clashesOf(id: string): { key: string; names: string[] }[] {
     const out: { key: string; names: string[] }[] = [];
     for (const [key, ids] of conflicts) {

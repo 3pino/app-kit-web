@@ -171,7 +171,7 @@ export async function readOsDropFile(id: number, rel: string, call: Call = defau
 }
 
 /**
- * Windows（HTML5 のドロップ）: ドロップの中で、DataTransfer の項目の入口（FileSystemEntry）を取る。
+ * Windows（HTML5 のドロップ）: ドロップの中で、DataTransfer の項目の最初の要素（FileSystemEntry）を取る。
  * この関数は必ずドロップのイベントの中で呼ぶ（後からは取れない）。ファイル・フォルダの両方を返す。
  */
 export function dropRootsOf(dt: DataTransfer | null | undefined): FileSystemEntry[] {
@@ -190,7 +190,7 @@ export const OS_DROP_LIMITS = { maxEntries: 50_000, maxDepth: 32 } as const;
 
 type Budget = { visited: number; maxEntries: number; maxDepth: number };
 
-/** Windows: 取った入口から、フォルダの中まで平らにする（親が先）。読むのは後から。上限を超えたら例外 */
+/** Windows: 取った要素から、フォルダの中まで平らにする（親が先）。読むのは後から。上限を超えたら例外 */
 export async function entriesFromDropRoots(
   roots: FileSystemEntry[],
   limits: { maxEntries: number; maxDepth: number } = OS_DROP_LIMITS,

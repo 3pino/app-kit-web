@@ -63,7 +63,7 @@ function keyFromEvent(e: KeyEventLike, o: Resolved, byKey: boolean): string | nu
 /** マウスのボタンのイベント（戻る・進むのボタン） */
 export type MouseEventLike = Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
-/** マウスの「戻る」（4 番目）「進む」（5 番目）のボタンから、ホットキーの文字（`Mouse4`・`Mouse5`）を作る。ほかのボタンは null */
+/** マウスの「戻る」（4 番目）「進む」（5 番目）のボタンから、ホットキーの文字（`Mouse4`・`Mouse5`）を作る。他のボタンは null */
 export function hotkeyFromMouse(e: MouseEventLike, opts?: HotkeyOptions): string | null {
   const base = e.button === 3 ? 'Mouse4' : e.button === 4 ? 'Mouse5' : null;
   if (base === null) return null;
