@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isBackKey, startBackNav } from './backNav';
 
 /** 戻る・進むを非同期の popstate で知らせる、履歴のまね */
@@ -96,6 +96,41 @@ describe('isBackKey', () => {
     expect(k({ ctrlKey: true })).toBe(false);
     expect(k({ shiftKey: true })).toBe(false);
     expect(k({ isComposing: true })).toBe(false);
+  });
+});
+
+describe('ユーザーの操作の外では履歴を積まない', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('操作の外（起動時・戻った直後）では積まず、次の操作で積む。停止すると待ちもやめる', () => {
+    const active = { isActive: false };
+    vi.stubGlobal('navigator', { userActivation: active });
+    const f = fakeHistory();
+    const listeners = new Map<string, Set<() => void>>();
+    const w = {
+      addEventListener: (type: string, l: () => void) => (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(l),
+      removeEventListener: (type: string, l: () => void) => listeners.get(type)?.delete(l),
+    };
+    const nav = startBackNav({ depth: () => 2, back: () => false }, f.h as never, w as never);
+    nav.sync();
+    expect(f.length()).toBe(1);
+    nav.sync();
+    expect([...(listeners.get('pointerup') ?? [])]).toHaveLength(1);
+
+    // タップ（操作の中）
+    active.isActive = true;
+    for (const l of [...(listeners.get('pointerup') ?? [])]) l();
+    expect(f.length()).toBe(3);
+    expect([...(listeners.get('pointerup') ?? [])]).toHaveLength(0);
+
+    active.isActive = false;
+    const g = fakeHistory();
+    const nav2 = startBackNav({ depth: () => 1, back: () => false }, g.h as never, w as never);
+    nav2.sync();
+    expect([...(listeners.get('keydown') ?? [])]).toHaveLength(1);
+    nav2.stop();
+    expect([...(listeners.get('keydown') ?? [])]).toHaveLength(0);
+    nav.stop();
   });
 });
 
