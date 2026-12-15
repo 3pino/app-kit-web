@@ -58,7 +58,7 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' }); // 既定は __APP_PLAT
 
 - 名前は `globalThis` の `Symbol.for` の枠に置くので、同じモジュールが二重に読まれても、どちらも同じ名前を見る。
 - 注入が無い・形が違うときは、UA から推測する（`injectedPlatform()` は null）。
-- disnans は `app/src/lib/platformGlobal.ts` で `__DISNANS_PLATFORM__` を指定する。
+- Disnans は `app/src/lib/platformGlobal.ts` で `__DISNANS_PLATFORM__` を指定する。
 
 ### 2. localStorage のキーの登録
 

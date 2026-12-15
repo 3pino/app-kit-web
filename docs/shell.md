@@ -15,7 +15,7 @@
 
 ## TabUi（タブのあるアプリの状態）
 
-`new TabUi<タブの型>(ホームのタブ, shell?)`。offsave・pinohub・widfull の `ui` の土台。アプリは継承して、自分の状態（設定のサブ画面など）を足す。
+`new TabUi<タブの型>(ホームのタブ, shell?)`。Offsave・Pinohub・Widfull の `ui` の土台。アプリは継承して、自分の状態（設定のサブ画面など）を足す。
 
 - **タブ**: `tab`。`selectTab(tab)` はタブを替え、`tabChanged(tab)`（アプリが上書きする。設定のサブ画面を閉じるなど）を呼んでから、開いている層を新しい順に閉じる。
 - **幅**: `isMobile` は `MOBILE_QUERY`（`(max-width: 767px)`）に合わせて変わる。
@@ -49,10 +49,10 @@ startAppShell({
 
 | オプション | 既定 | 違い |
 | --- | --- | --- |
-| `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。disnans）、`'always'` はどこでも |
-| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（disnans） |
+| `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。Disnans）、`'always'` はどこでも |
+| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（Disnans） |
 | `devtoolsF12` | `true` | false で Ctrl+Shift+I だけ（F12 を別に使うアプリ） |
-| `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（pinohub） |
+| `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（Pinohub） |
 
 ## Toasts.svelte
 
@@ -78,5 +78,5 @@ startAppShell({
 ## アプリの接続（例: Disnans）
 
 - アプリの `ui` は `Shell` を 1 つ持ち、トーストや確認の呼び出しを委ねる（呼び出し側の書き方を変えないため）。
-- disnans の `Toasts.svelte` は、`ui.toasts` と送り主のアイコン（チャットの AuthorAvatar）を渡すだけの薄いラッパー。
+- Disnans の `Toasts.svelte` は、`ui.toasts` と送り主のアイコン（チャットの AuthorAvatar）を渡すだけの薄いラッパー。
 - 拡大表示の部品（Lightbox）・戻る操作の全体・設定の枠は、まだ土台に移していない（次の段）。
