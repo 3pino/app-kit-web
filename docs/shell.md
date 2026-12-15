@@ -75,7 +75,7 @@ startAppShell({
 - 「キャンセル」は `ngLabel`（省くと既定の文字）。`danger` で OK ボタンを危険の色にする。
 - 閉じる・キャンセルは false、OK は true で resolve する。
 
-## アプリの接続（例: disnans）
+## アプリの接続（例: Disnans）
 
 - アプリの `ui` は `Shell` を 1 つ持ち、トーストや確認の呼び出しを委ねる（呼び出し側の書き方を変えないため）。
 - disnans の `Toasts.svelte` は、`ui.toasts` と送り主のアイコン（チャットの AuthorAvatar）を渡すだけの薄いラッパー。
