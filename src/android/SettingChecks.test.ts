@@ -65,7 +65,7 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
     expect(button('直す')).toBeUndefined();
   });
 
-  it('Shizuku が動いていなければ、その説明と「Shizuku を開く」', async () => {
+  it('shows explanation and open button when Shizuku is not running', async () => {
     const openShizuku = vi.fn(async () => true);
     const backend: SettingsBackend = {
       check: vi.fn(async () => result('not_running', { battery: false, notifications: true })),
@@ -73,21 +73,21 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
       openShizuku,
     };
     const { notify } = await setup(backend);
-    expect(text()).toContain('Shizuku が動いていません');
+    expect(text()).toContain('Shizuku が動作していません');
     button('Shizuku を開く')!.click();
     expect(openShizuku).toHaveBeenCalled();
     button('直す')!.click();
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Shizuku が動いていません'), 'error'));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Shizuku が動作していません'), 'error'));
   });
 
-  it('Shizuku が入っていなければ、開くボタンは出さない', async () => {
+  it('hides open button when Shizuku is not installed', async () => {
     const backend: SettingsBackend = {
       check: vi.fn(async () => result('not_installed', { battery: false, notifications: false })),
       fix: vi.fn(),
       openShizuku: vi.fn(),
     };
     await setup(backend);
-    expect(text()).toContain('Shizuku が入っていません');
+    expect(text()).toContain('Shizuku がインストールされていません');
     expect(button('Shizuku を開く')).toBeUndefined();
   });
 

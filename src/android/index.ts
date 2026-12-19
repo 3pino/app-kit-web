@@ -59,8 +59,8 @@ export const shizukuBackend: SettingsBackend = {
 
 /** Shizuku の状態の説明（ready 以外。利用者がすること） */
 export const SHIZUKU_TEXT: Record<Exclude<ShizukuState, 'ready'>, string> = {
-  not_installed: 'Shizuku が入っていません。Shizuku を入れて開始すると、ここから直せます',
-  not_running: 'Shizuku が動いていません。Shizuku のアプリで開始してから、もう一度「直す」を押してください',
+  not_installed: 'Shizuku がインストールされていません。Shizuku をインストールして開始すると、ここから直せます',
+  not_running: 'Shizuku が動作していません。Shizuku のアプリで開始してから、もう一度「直す」を押してください',
   too_old: 'Shizuku が古いです。更新してから、もう一度「直す」を押してください',
   no_permission: '「直す」を押すと、Shizuku の許可の画面が出ます',
   denied: 'Shizuku で許可されていません。Shizuku のアプリで、このアプリを許可してください',
