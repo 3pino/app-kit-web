@@ -4,7 +4,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import SettingChecks from './SettingChecks.svelte';
 import { fixErrorText, type ChecksResult, type SettingsBackend } from './index';
 
-// 確認の一覧と「直す」。仕組み（backend）は偽物で、確認と「直す」の答えを決める。
+// 確認の一覧と「修正」。仕組み（backend）は偽物で、確認と「直す」の答えを決める。
 
 let instance: ReturnType<typeof mount> | undefined;
 afterEach(async () => {
@@ -36,8 +36,8 @@ const text = (): string => document.body.textContent ?? '';
 const button = (label: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').includes(label));
 
-describe('SettingChecks（設定の確認と「直す」）', () => {
-  it('開くと確認して、すべて付いていれば「直す」を出さない', async () => {
+describe('SettingChecks（権限の確認と「修正」）', () => {
+  it('開くと確認して、すべて付いていれば「修正」を出さない', async () => {
     const backend: SettingsBackend = {
       check: vi.fn(async () => result('ready', { battery: true, notifications: true })),
       fix: vi.fn(),
@@ -45,11 +45,29 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
     };
     await setup(backend);
     expect(backend.check).toHaveBeenCalledWith(['battery', 'notifications']);
-    expect(text()).toContain('電池の最適化の対象外');
-    expect(button('直す')).toBeUndefined();
+    expect(text()).toContain('Androidの権限');
+    expect(text()).not.toContain('電池の最適化の対象外');
+    expect(button('修正')).toBeUndefined();
+    expect(document.querySelector('.check-ok')).not.toBeNull();
   });
 
-  it('足りなければ 1 つの「直す」。押すと直して、結果を知らせる', async () => {
+  it('行を押すと、項目ごとの確認が開く。足りない項目は警告の色', async () => {
+    const backend: SettingsBackend = {
+      check: vi.fn(async () => result('no_permission', { battery: false, notifications: true })),
+      fix: vi.fn(),
+      openShizuku: vi.fn(),
+    };
+    await setup(backend);
+    expect(document.querySelector('.check-warn')).not.toBeNull();
+    expect(text()).not.toContain('電池の最適化の対象外');
+    button('Androidの権限')!.click();
+    flushSync();
+    expect(text()).toContain('電池の最適化の対象外');
+    expect(document.querySelectorAll('.check-warn')).toHaveLength(2);
+    expect(document.querySelectorAll('.check-ok')).toHaveLength(1);
+  });
+
+  it('足りなければ 1 つの「修正」。押すと修正して、結果を知らせる', async () => {
     const fix = vi.fn(async () => result('ready', { battery: true, notifications: true }));
     const backend: SettingsBackend = {
       check: vi.fn(async () => result('no_permission', { battery: false, notifications: true })),
@@ -57,12 +75,12 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
       openShizuku: vi.fn(),
     };
     const { notify } = await setup(backend);
-    expect(document.querySelectorAll('button')).toHaveLength(1);
-    button('直す')!.click();
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('直しました'));
+    expect(document.querySelectorAll('button')).toHaveLength(2);
+    button('修正')!.click();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('修正しました'));
     expect(fix).toHaveBeenCalledWith(['battery', 'notifications']);
     await tick();
-    expect(button('直す')).toBeUndefined();
+    expect(button('修正')).toBeUndefined();
   });
 
   it('shows explanation and open button when Shizuku is not running', async () => {
@@ -76,7 +94,7 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
     expect(text()).toContain('Shizuku が動作していません');
     button('Shizuku を開く')!.click();
     expect(openShizuku).toHaveBeenCalled();
-    button('直す')!.click();
+    button('修正')!.click();
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Shizuku が動作していません'), 'error'));
   });
 
@@ -91,14 +109,16 @@ describe('SettingChecks（設定の確認と「直す」）', () => {
     expect(button('Shizuku を開く')).toBeUndefined();
   });
 
-  it('直せなかった項目は、理由を説明に出す', async () => {
+  it('修正できなかった項目は、理由を説明に出す', async () => {
     const backend: SettingsBackend = {
       check: vi.fn(async () => result('ready', { battery: true, notifications: false }, 'unsupported')),
       fix: vi.fn(),
       openShizuku: vi.fn(),
     };
     await setup(backend);
-    expect(text()).toContain('この Android では、自動では直せません');
+    button('Androidの権限')!.click();
+    flushSync();
+    expect(text()).toContain('この Android では、自動では修正できません');
   });
 });
 
@@ -106,7 +126,7 @@ describe('fixErrorText', () => {
   it('理由を文にする', () => {
     expect(fixErrorText(null)).toBeNull();
     expect(fixErrorText('shizuku_denied')).toContain('許可されていません');
-    expect(fixErrorText('failed: Security exception')).toBe('直せませんでした');
+    expect(fixErrorText('failed: Security exception')).toBe('修正できませんでした');
     expect(fixErrorText('unknown')).toBe('この項目は確認できません');
   });
 });

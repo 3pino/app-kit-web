@@ -1,5 +1,5 @@
 /**
- * Android の設定の確認と「直す」（3pino/tauri-kit の `tauri-plugin-shizuku`）。
+ * Android の権限の確認と「修正」（3pino/tauri-kit の `tauri-plugin-shizuku`）。
  * 足りない設定は、設定画面へ案内せずに、Shizuku を通して shell の権限で付ける。
  * 画面の部品は `android/SettingChecks.svelte`。
  */
@@ -29,7 +29,7 @@ export interface ChecksResult {
   items: SettingResult[];
 }
 
-/** 確認と「直す」の仕組み。普通は `shizukuBackend`。画面を別のプロセスで動かすアプリ（pinohub）は、自分の経路を渡す */
+/** 確認と「修正」の仕組み。普通は `shizukuBackend`。画面を別のプロセスで動かすアプリ（pinohub）は、自分の経路を渡す */
 export interface SettingsBackend {
   check(items: SettingId[]): Promise<ChecksResult>;
   fix(items: SettingId[]): Promise<ChecksResult>;
@@ -60,9 +60,9 @@ export const shizukuBackend: SettingsBackend = {
 /** Shizuku の状態の説明（ready 以外。利用者がすること） */
 export const SHIZUKU_TEXT: Record<Exclude<ShizukuState, 'ready'>, string> = {
   not_installed: 'Shizuku がインストールされていません。Shizuku をインストールして開始すると、ここから直せます',
-  not_running: 'Shizuku が動作していません。Shizuku のアプリで開始してから、もう一度「直す」を押してください',
-  too_old: 'Shizuku が古いです。更新してから、もう一度「直す」を押してください',
-  no_permission: '「直す」を押すと、Shizuku の許可の画面が出ます',
+  not_running: 'Shizuku が動作していません。Shizuku のアプリで開始してから、もう一度「修正」を押してください',
+  too_old: 'Shizuku が古いです。更新してから、もう一度「修正」を押してください',
+  no_permission: '「修正」を押すと、Shizuku の許可の画面が出ます',
   denied: 'Shizuku で許可されていません。Shizuku のアプリで、このアプリを許可してください',
 };
 
@@ -73,7 +73,7 @@ export function fixErrorText(error: string | null): string | null {
     const state = error.slice('shizuku_'.length) as ShizukuState;
     return state === 'ready' ? null : (SHIZUKU_TEXT[state] ?? 'Shizuku が使えません');
   }
-  if (error === 'unsupported') return 'この Android では、自動では直せません';
+  if (error === 'unsupported') return 'この Android では、自動では修正できません';
   if (error === 'unknown') return 'この項目は確認できません';
-  return '直せませんでした';
+  return '修正できませんでした';
 }
