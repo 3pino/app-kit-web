@@ -45,7 +45,7 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
     };
     await setup(backend);
     expect(backend.check).toHaveBeenCalledWith(['battery', 'notifications']);
-    expect(text()).toContain('Androidの権限');
+    expect(text()).toContain('Android の権限');
     expect(text()).not.toContain('電池の最適化の対象外');
     expect(button('修正')).toBeUndefined();
     expect(document.querySelector('.check-ok')).not.toBeNull();
@@ -60,7 +60,7 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
     await setup(backend);
     expect(document.querySelector('.check-warn')).not.toBeNull();
     expect(text()).not.toContain('電池の最適化の対象外');
-    button('Androidの権限')!.click();
+    button('Android の権限')!.click();
     flushSync();
     expect(text()).toContain('電池の最適化の対象外');
     expect(document.querySelectorAll('.check-warn')).toHaveLength(2);
@@ -116,7 +116,7 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
       openShizuku: vi.fn(),
     };
     await setup(backend);
-    button('Androidの権限')!.click();
+    button('Android の権限')!.click();
     flushSync();
     expect(text()).toContain('この Android では、自動では修正できません');
   });

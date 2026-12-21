@@ -9,7 +9,7 @@
   import { onForeground } from '../core/foreground';
   import { fixErrorText, SHIZUKU_TEXT, shizukuBackend, type ChecksResult, type SettingId, type SettingsBackend } from './index';
 
-  // Android の権限の確認。「Androidの権限」の 1 行（足りないときは circle-exclamation-point）を押すと、項目ごとの確認が開く。
+  // Android の権限の確認。「Android の権限」の 1 行（足りないときは circle-exclamation-point）を押すと、項目ごとの確認が開く。
   // 足りないときは、1 つの「修正」のボタン。足りないものは Shizuku を通して付ける（設定画面へは案内しない）。
   // 開いたとき・アプリに戻ったときに確認し直す。Section で包むかどうかは、置く側が決める。Android 以外では置かない。
 
@@ -84,7 +84,7 @@
 
 <div class="setting-checks">
   <SettingRow
-    name="Androidの権限"
+    name="Android の権限"
     icon={result === null ? undefined : missing ? CircleExclamationPoint : CircleCheck}
     class={result === null ? '' : missing ? 'check-warn' : 'check-ok'}
     onclick={() => (open = !open)}
