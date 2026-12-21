@@ -49,19 +49,23 @@ describe('startAppShell', () => {
   });
 
   describe('update', () => {
-    const watch = () => ({ updater: { supported: true, state: { kind: 'idle' as const }, check: vi.fn(async () => {}) }, keyPrefix: 'app', notify: () => {} });
+    const watch = () => ({ updater: { supported: true, state: { kind: 'idle' as const }, check: vi.fn(async () => {}) }, keyPrefix: 'app', notify: vi.fn() });
     afterEach(() => localStorage.clear());
 
-    it('starts the watch with the deps', () => {
+    it('does not start the background update watch even when deps are passed', () => {
       const deps = watch();
       start(new TabUi<string>('home'), { update: deps });
-      expect(deps.updater.check).toHaveBeenCalledTimes(1);
+      expect(deps.updater.check).not.toHaveBeenCalled();
+      expect(deps.notify).not.toHaveBeenCalled();
     });
 
-    it('starts the watch when a function returns the deps', () => {
+    it('does not start the background update watch when a function returns deps', () => {
       const deps = watch();
-      start(new TabUi<string>('home'), { update: () => deps });
-      expect(deps.updater.check).toHaveBeenCalledTimes(1);
+      const getter = vi.fn(() => deps);
+      start(new TabUi<string>('home'), { update: getter });
+      expect(getter).not.toHaveBeenCalled();
+      expect(deps.updater.check).not.toHaveBeenCalled();
+      expect(deps.notify).not.toHaveBeenCalled();
     });
 
     it('starts nothing when a function returns null', () => {
