@@ -34,13 +34,12 @@ export const ui = new Ui('home');
 
 ## startAppShell（App.svelte の起動処理）
 
-App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・更新の確認（`update` を渡したとき）・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I。デスクトップの Tauri だけ）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
+App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I。デスクトップの Tauri だけ）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
 
 ```ts
 startAppShell({
   nav: ui,
   depthKey: 'offsaveDepth',
-  update: { updater, keyPrefix: 'offsave', notify: (v) => ui.toast(`新しいバージョン v${v} があります`) },
   confirmLayer: { request: () => ui.shell.confirmReq, pushLayer: (close) => ui.pushLayer(close) },
 });
 ```
@@ -53,7 +52,7 @@ startAppShell({
 | `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（Disnans）。`'none'` はこのキーをアプリに任せる（キーを設定で変えられる Fixplor） |
 | `devtools` | `true` | false で Ctrl+Shift+I も F12 も使わない（アプリのキー設定で開く Fixplor） |
 | `devtoolsF12` | `true` | false で Ctrl+Shift+I だけ（F12 を別に使うアプリ） |
-| `update` | 無し | 確認する相手。関数を渡すと、effect の中で読む。`null` を返す間は開始しない（起動した後で決める Kakiume: 単語登録の小窓では確認しない） |
+| `update` | 無し | 互換のために残しているが、無視する（自動の確認・通知は行わない。更新は Pinohub がまとめて管理し、各アプリは設定画面の `UpdateSettings` から手動で確認・実行する） |
 | `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（Pinohub） |
 
 ## Toasts.svelte

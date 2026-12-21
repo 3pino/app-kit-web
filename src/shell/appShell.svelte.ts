@@ -1,4 +1,4 @@
-// What every app's App.svelte starts the same way: viewport and zoom, the context menu, the update watch,
+// What every app's App.svelte starts the same way: viewport and zoom, the context menu,
 // external links, the developer tools key, back (Alt+Left and Android's back button), and cancelling a confirmation with back.
 // Call it while App.svelte initializes (it uses onMount and $effect). Where the apps differ, an option keeps each one's behavior.
 import { onMount, untrack } from 'svelte';
@@ -7,7 +7,7 @@ import { startContextMenuGuard } from '../core/contextMenu';
 import { externalLinkHref } from '../core/externalLink';
 import { isAndroid, isTauri } from '../core/platform';
 import { startViewportSync, startZoomGuard } from '../core/viewport';
-import { startUpdateWatch, type UpdateWatchDeps } from '../updater/updateWatch';
+import type { UpdateWatchDeps } from '../updater/updateWatch';
 import type { ShellConfirm } from './shell.svelte';
 
 export type AppShellOptions = {
@@ -34,9 +34,9 @@ export type AppShellOptions = {
   /** Opens an external link (default: the OS browser through @tauri-apps/plugin-opener, silently). */
   openExternal?: (href: string) => unknown;
   /**
-   * The update watch (startUpdateWatch); null or left out: none.
-   * A function is read inside an effect: the watch starts when it returns the deps (not null) and stops when it returns null
-   * (an app that decides after it has started, e.g. not in a small window).
+   * Deprecated and ignored: kept so apps passing `update` still type-check.
+   * Apps no longer run background update checks or notify about updates on their own; updates are managed by Pinohub
+   * and remain available manually through UpdateSettings.
    */
   update?: UpdateWatchDeps | null | (() => UpdateWatchDeps | null);
   /**
@@ -112,17 +112,6 @@ export function startAppShell(opts: AppShellOptions): void {
       window.removeEventListener('keydown', onKey);
     };
   });
-
-  // Check for a new version in the background and tell the user.
-  const update = opts.update;
-  if (update) {
-    $effect(() => {
-      const deps = typeof update === 'function' ? update() : update;
-      if (!deps) return;
-      // The first check reads the updater's state: keep it out of this effect's dependencies.
-      return untrack(() => startUpdateWatch(deps));
-    });
-  }
 
   // An open confirmation is cancelled by back.
   const confirmLayer = opts.confirmLayer;
