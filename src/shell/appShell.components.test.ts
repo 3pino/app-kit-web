@@ -40,6 +40,37 @@ describe('startAppShell', () => {
     expect(altLeft().defaultPrevented).toBe(true);
   });
 
+  it("backKey 'none' leaves Alt+Left to the app", () => {
+    const ui = new TabUi<string>('home');
+    start(ui, { backKey: 'none' });
+    ui.selectTab('other');
+    expect(altLeft().defaultPrevented).toBe(false);
+    expect(ui.tab).toBe('other');
+  });
+
+  describe('update', () => {
+    const watch = () => ({ updater: { supported: true, state: { kind: 'idle' as const }, check: vi.fn(async () => {}) }, keyPrefix: 'app', notify: () => {} });
+    afterEach(() => localStorage.clear());
+
+    it('starts the watch with the deps', () => {
+      const deps = watch();
+      start(new TabUi<string>('home'), { update: deps });
+      expect(deps.updater.check).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts the watch when a function returns the deps', () => {
+      const deps = watch();
+      start(new TabUi<string>('home'), { update: () => deps });
+      expect(deps.updater.check).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts nothing when a function returns null', () => {
+      const deps = watch();
+      start(new TabUi<string>('home'), { update: () => (null as typeof deps | null) });
+      expect(deps.updater.check).not.toHaveBeenCalled();
+    });
+  });
+
   it('back cancels an open confirmation', async () => {
     const ui = new TabUi<string>('home');
     start(ui);

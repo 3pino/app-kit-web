@@ -24,15 +24,21 @@ export type AppShellOptions = {
   isMobile?: () => boolean;
   /**
    * Alt+Left on a PC goes back. 'handled' (default) stops the browser's own handling only when back went somewhere;
-   * 'always' always stops it.
+   * 'always' always stops it; 'none' leaves the key to the app (an app with its own key map).
    */
-  backKey?: 'handled' | 'always';
-  /** F12 opens the developer tools as well as Ctrl+Shift+I (default true; desktop Tauri only). */
+  backKey?: 'handled' | 'always' | 'none';
+  /** Ctrl+Shift+I opens the developer tools (default true; desktop Tauri only). false: the app has its own key for it. */
+  devtools?: boolean;
+  /** F12 opens the developer tools as well as Ctrl+Shift+I (default true; ignored when `devtools` is false). */
   devtoolsF12?: boolean;
   /** Opens an external link (default: the OS browser through @tauri-apps/plugin-opener, silently). */
   openExternal?: (href: string) => unknown;
-  /** The update watch (startUpdateWatch); null or left out: none. */
-  update?: UpdateWatchDeps | null;
+  /**
+   * The update watch (startUpdateWatch); null or left out: none.
+   * A function is read inside an effect: the watch starts when it returns the deps (not null) and stops when it returns null
+   * (an app that decides after it has started, e.g. not in a small window).
+   */
+  update?: UpdateWatchDeps | null | (() => UpdateWatchDeps | null);
   /**
    * While a confirmation is open, back cancels it: the current request and the layer stack to put it on.
    * Left out: back does not touch confirmations.
@@ -61,6 +67,7 @@ export function backNavActive(mode: AppShellOptions['backNav'], isMobile: boolea
 export function startAppShell(opts: AppShellOptions): void {
   const backKey = opts.backKey ?? 'handled';
   const f12 = opts.devtoolsF12 ?? true;
+  const devtools = opts.devtools ?? true;
   const openExternal = opts.openExternal ?? ((href: string) => void openWithOpener(href).catch(() => {}));
 
   onMount(() => {
@@ -69,8 +76,6 @@ export function startAppShell(opts: AppShellOptions): void {
     const stopZoom = startZoomGuard();
     // No WebView context menu (reload, save, print, ...); inputs keep theirs.
     const stopMenu = startContextMenuGuard();
-    // Check for a new version in the background and tell the user.
-    const stopUpdate = opts.update ? startUpdateWatch(opts.update) : () => {};
 
     // External links open in the default browser.
     const onClick = (e: MouseEvent) => {
@@ -83,13 +88,13 @@ export function startAppShell(opts: AppShellOptions): void {
 
     const onKey = (e: KeyboardEvent) => {
       // Developer tools, release builds included (desktop only).
-      if (isTauri() && !isAndroid() && isDevtoolsKey(e, f12)) {
+      if (devtools && isTauri() && !isAndroid() && isDevtoolsKey(e, f12)) {
         e.preventDefault();
         void import('@tauri-apps/api/core').then(({ invoke }) => invoke('open_devtools'));
         return;
       }
       // Alt+Left on a PC: same as Android's back.
-      if (isAndroid() || !isBackKey(e)) return;
+      if (backKey === 'none' || isAndroid() || !isBackKey(e)) return;
       if (backKey === 'always') {
         e.preventDefault();
         opts.nav.back();
@@ -103,11 +108,21 @@ export function startAppShell(opts: AppShellOptions): void {
       stopViewport();
       stopZoom();
       stopMenu();
-      stopUpdate();
       document.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
     };
   });
+
+  // Check for a new version in the background and tell the user.
+  const update = opts.update;
+  if (update) {
+    $effect(() => {
+      const deps = typeof update === 'function' ? update() : update;
+      if (!deps) return;
+      // The first check reads the updater's state: keep it out of this effect's dependencies.
+      return untrack(() => startUpdateWatch(deps));
+    });
+  }
 
   // An open confirmation is cancelled by back.
   const confirmLayer = opts.confirmLayer;

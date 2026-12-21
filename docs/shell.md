@@ -50,8 +50,10 @@ startAppShell({
 | オプション | 既定 | 違い |
 | --- | --- | --- |
 | `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。Disnans）、`'always'` はどこでも |
-| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（Disnans） |
+| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（Disnans）。`'none'` はこのキーをアプリに任せる（キーを設定で変えられる Fixplor） |
+| `devtools` | `true` | false で Ctrl+Shift+I も F12 も使わない（アプリのキー設定で開く Fixplor） |
 | `devtoolsF12` | `true` | false で Ctrl+Shift+I だけ（F12 を別に使うアプリ） |
+| `update` | 無し | 確認する相手。関数を渡すと、effect の中で読む。`null` を返す間は開始しない（起動した後で決める Kakiume: 単語登録の小窓では確認しない） |
 | `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（Pinohub） |
 
 ## Toasts.svelte
