@@ -1,5 +1,7 @@
 # shell（画面の土台の状態と部品）
 
+最終更新: v0.17.2
+
 `@3pino/app-kit-web/shell` と `@3pino/app-kit-web/shell/Toasts.svelte`・`@3pino/app-kit-web/shell/ConfirmDialog.svelte`。
 
 ## Shell（状態）
@@ -34,7 +36,7 @@ export const ui = new Ui('home');
 
 ## startAppShell（App.svelte の起動処理）
 
-App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I。デスクトップの Tauri だけ）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
+App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I と F12。デスクトップの Tauri のみ。アプリの Rust 側に `open_devtools` コマンドが必要で、tauri-kit が提供する）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
 
 ```ts
 startAppShell({
@@ -48,11 +50,14 @@ startAppShell({
 
 | オプション | 既定 | 違い |
 | --- | --- | --- |
-| `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。Disnans）、`'always'` はどこでも |
-| `backKey` | `'handled'` | Alt+← で戻れたときだけ既定の動作を止める。`'always'` は常に止める（Disnans）。`'none'` はこのキーをアプリに任せる（キーを設定で変えられる Fixplor） |
+| `nav`・`depthKey` | 必須 | 戻る先（`depth()`・`back()`）と、WebView の履歴の state のキー |
+| `confirmLayer` | 無し | 渡すと、開いている確認を戻る操作で取り消す |
+| `isMobile` | 無し | `backNav: 'mobile'` で使う |
+| `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。Android では常に有効。Disnans）、`'always'` はどこでも |
+| `backKey` | `'handled'` | Alt+← で戻れたときのみ既定の動作を止める。`'always'` は常に止める（Disnans）。`'none'` はこのキーをアプリに任せる（キーを設定で変えられる Fixplor） |
 | `devtools` | `true` | false で Ctrl+Shift+I も F12 も使わない（アプリのキー設定で開く Fixplor） |
-| `devtoolsF12` | `true` | false で Ctrl+Shift+I だけ（F12 を別に使うアプリ） |
-| `update` | 無し | 互換のために残しているが、無視する（自動の確認・通知は行わない。更新は Pinohub がまとめて管理し、各アプリは設定画面の `UpdateSettings` から手動で確認・実行する） |
+| `devtoolsF12` | `true` | false で Ctrl+Shift+I のみ（F12 を別に使うアプリ） |
+| `update` | 無し | 非推奨。渡しても無視する（`startAppShell` は更新の確認・通知を行わない。更新は Pinohub がまとめて管理し、各アプリは設定画面の `UpdateSettings` から手動で確認・実行できる） |
 | `openExternal` | 何も言わずに `plugin-opener` で開く | 失敗を知らせたいアプリは自分の関数を渡す（Pinohub） |
 
 ## Toasts.svelte
@@ -79,5 +84,6 @@ startAppShell({
 ## アプリの接続（例: Disnans）
 
 - アプリの `ui` は `Shell` を 1 つ持ち、トーストや確認の呼び出しを委ねる（呼び出し側の書き方を変えないため）。
-- Disnans の `Toasts.svelte` は、`ui.toasts` と送り主のアイコン（チャットの AuthorAvatar）を渡すだけの薄いラッパー。
-- 拡大表示の部品（Lightbox）・戻る操作の全体・設定の枠は、まだ土台に移していない（次の段）。
+- Disnans の `Toasts.svelte` は、`ui.toasts` と送り主のアイコン（チャットの AuthorAvatar）を渡す薄いラッパー。
+- 拡大表示の部品は、viewer-kit-web の `viewers/LightboxView.svelte` を使う。
+- 遷移の履歴と設定の画面の枠は、アプリ側が持つ。

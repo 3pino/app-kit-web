@@ -61,7 +61,7 @@
   },
   "files": [
     "src",
-    "docs",
+    "development",
     "!src/**/*.test.ts",
     "!src/test-support",
     "README.md",
