@@ -30,6 +30,7 @@
 | `pasteSource` | 貼り付けの経路（Android の notifier か、Linux のネイティブか）を 1 回読んで返す | `platform` を使う |
 | `hotkeys` | ホットキーの文字（`Ctrl+Shift+Tab`・マウスの戻る／進む `Mouse4`／`Mouse5`）と、キー・マウスのイベントの対応（`hotkeyFromEvent`・`matchesHotkey`・`normalizeHotkey`・`formatHotkey`・`worksWhileTyping` など）。照合・正規化の関数は、最後の引数に `HotkeyOptions` を取れる（省くと既定。下の「ホットキーの決まり（HotkeyOptions）」） | — |
 | `hotkeyBook` | 操作ごとの既定と、利用者が変えた分の決まり（`parseOverrides`・`effectiveKeys`・`overrideOf`・`addKey`・`removeKey`・`findConflicts`）。保存先と画面は持たない（アプリが `Overrides` を読み書きする）。キーを正規化する関数は `HotkeyOptions` を最後の引数に取る | `settings/HotkeySettings.svelte` が画面 |
+| `configFile` | ファイルに置く設定の共通補助（`subscribeConfigFile`・`createDebouncedWriter`・`importLegacyConfigOnce`）。`works-config-changed` / `works-config-error` の購読、自己書き込みのデバウンスと直列化、tombstone を尊重する `localStorage` からの一度きりの取り込み | 既定では `localStorage` を削除しない（`keepLegacy: false` のみ削除） |
 
 ### ホットキーの決まり（HotkeyOptions）
 
