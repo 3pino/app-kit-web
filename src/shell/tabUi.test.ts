@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { TabUi } from './tabUi.svelte';
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOBILE_QUERY, TabUi } from './tabUi.svelte';
 
 type Tab = 'home' | 'list' | 'settings';
 
@@ -9,6 +10,30 @@ class Ui extends TabUi<Tab> {
     if (tab !== 'settings') this.sub = null;
   }
 }
+
+function mockMatchMedia(initial: boolean) {
+  let matches = initial;
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  const mq = {
+    media: MOBILE_QUERY,
+    get matches() {
+      return matches;
+    },
+    addEventListener: (_type: string, cb: (e: { matches: boolean }) => void) => listeners.add(cb),
+    removeEventListener: (_type: string, cb: (e: { matches: boolean }) => void) => listeners.delete(cb),
+  };
+  vi.stubGlobal('matchMedia', () => mq);
+  return (next: boolean) => {
+    matches = next;
+    for (const cb of listeners) cb({ matches: next });
+  };
+}
+
+beforeEach(() => {
+  vi.unstubAllGlobals();
+  document.documentElement.classList.remove('is-mobile');
+  delete document.documentElement.dataset.devMobile;
+});
 
 describe('TabUi', () => {
   it('starts at home with nothing to go back to', () => {
@@ -75,5 +100,32 @@ describe('TabUi', () => {
     expect(ui.shell.toasts.map((t) => t.id)).toEqual([id]);
     void ui.confirm({ title: 't', okLabel: 'OK' });
     expect(ui.shell.confirmReq?.title).toBe('t');
+  });
+
+  it('toggles html.is-mobile and data-dev-mobile with forceMobile', () => {
+    const setNarrow = mockMatchMedia(false);
+    const ui = new Ui('home');
+    const el = document.documentElement;
+    expect(ui.isMobile).toBe(false);
+    expect(ui.mobileForced).toBe(false);
+    expect(el.classList.contains('is-mobile')).toBe(false);
+    expect(el.dataset.devMobile).toBeUndefined();
+
+    ui.forceMobile(true);
+    expect(ui.isMobile).toBe(true);
+    expect(ui.mobileForced).toBe(true);
+    expect(el.classList.contains('is-mobile')).toBe(true);
+    expect(el.dataset.devMobile).toBe('true');
+
+    setNarrow(true);
+    ui.forceMobile(false);
+    expect(ui.isMobile).toBe(true);
+    expect(ui.mobileForced).toBe(false);
+    expect(el.classList.contains('is-mobile')).toBe(true);
+    expect(el.dataset.devMobile).toBeUndefined();
+
+    setNarrow(false);
+    expect(ui.isMobile).toBe(false);
+    expect(el.classList.contains('is-mobile')).toBe(false);
   });
 });
