@@ -106,18 +106,32 @@ export async function subscribeConfigFile<T>(
 export type DebouncedWriterOptions<T> = {
   /** Writes the latest value to disk (serialized so overlapping writes never race). */
   write: (value: T) => Promise<void>;
+  /**
+   * Combines a queued value with the next scheduled value so partial/keyed updates do not drop
+   * earlier changes. When omitted, the newer value replaces the queued value.
+   */
+  merge?: (pending: T, incoming: T) => T;
   /** Coalescing delay in milliseconds (default 200 ms). */
   delayMs?: number;
-  /** Called when a scheduled (background) write rejects. */
-  onError?: (error: unknown) => void;
+  /** Called when a scheduled (background) write rejects. Required so failures are never dropped silently. */
+  onError: (error: unknown) => void;
 };
 
 export type DebouncedWriter<T> = {
-  /** Queues a value to be written after `delayMs`, replacing any queued value. */
+  /**
+   * Queues a value to be written after `delayMs`. When `merge` is provided, combines it with any
+   * already-queued value; otherwise replaces the queued value.
+   */
   schedule(value: T): void;
-  /** Immediately writes any queued value and waits for all in-flight writes to settle. */
+  /**
+   * Immediately writes any queued value and waits for all in-flight writes to settle.
+   * Call this on app exit / `pagehide` so pending edits are not lost.
+   */
   flush(): Promise<void>;
-  /** Cancels a queued write that has not started yet. */
+  /**
+   * Cancels a queued write that has not started yet. Call this when an external edit (`onChange`)
+   * arrives so a stale queued value does not overwrite the user's edit.
+   */
   cancel(): void;
   /** True when a value is waiting for the debounce timer to fire. */
   pending(): boolean;
@@ -125,7 +139,7 @@ export type DebouncedWriter<T> = {
 
 /**
  * Coalesces rapid self-writes and serializes them so out-of-order writes cannot overwrite
- * newer settings.
+ * newer settings. Call `flush()` on shutdown and `cancel()` when applying an external edit.
  */
 export function createDebouncedWriter<T>(
   options: DebouncedWriterOptions<T>,
@@ -164,13 +178,13 @@ export function createDebouncedWriter<T>(
 
   return {
     schedule(value: T) {
-      queuedValue = value;
+      queuedValue = hasQueued && options.merge ? options.merge(queuedValue, value) : value;
       hasQueued = true;
       clearTimer();
       timer = setTimeout(() => {
         timer = null;
         void flush().catch((err) => {
-          options.onError?.(err);
+          options.onError(err);
         });
       }, delayMs);
     },
@@ -187,9 +201,11 @@ export function createDebouncedWriter<T>(
 
 /**
  * State of a config file before one-time `localStorage` import:
- * - `absent`: file/field does not exist yet (eligible for import).
+ * - `absent`: file/field genuinely does not exist yet (eligible for import if not already imported).
  * - `tombstone`: explicitly cleared in the file (must NOT re-import from `localStorage`).
  * - `value`: already present in the file (must NOT be overwritten).
+ *
+ * When the file is unreadable or corrupt, `read()` must throw instead of returning `absent`.
  */
 export type LegacyImportState<T> =
   | { kind: 'absent' }
@@ -199,13 +215,19 @@ export type LegacyImportState<T> =
 export type LegacyImportResult<T> =
   | { status: 'kept-file'; value: T }
   | { status: 'kept-tombstone' }
+  | { status: 'already-imported' }
   | { status: 'imported'; value: T }
   | { status: 'empty' };
 
 export type LegacyImportOptions<T> = {
   /** Key in `localStorage` holding the old setting. */
   legacyKey: string;
-  /** Reads the authoritative file state (absent / tombstone / value). */
+  /** Key in `localStorage` recording that import already completed (default `${legacyKey}.__migrated`). */
+  markerKey?: string;
+  /**
+   * Reads the authoritative file state (absent / tombstone / value).
+   * Must throw when the file exists but cannot be read or parsed so import does not run or mark completion.
+   */
   read: () => Promise<LegacyImportState<T>>;
   /** Persists the imported value to the file (must throw on failure). */
   write: (value: T) => Promise<void>;
@@ -221,21 +243,43 @@ export type LegacyImportOptions<T> = {
 };
 
 /**
- * Imports a legacy `localStorage` value into a config file at most once, respecting tombstones
- * and leaving existing file contents untouched. If `write` throws, `localStorage` is untouched.
+ * Imports a legacy `localStorage` value into a config file at most once, recording a completion
+ * marker so deleting the file later never resurrects stale `localStorage` data.
+ *
+ * Leaves existing file contents and tombstones untouched. If `read` or `write` throws, neither
+ * the completion marker nor `legacyKey` is modified.
  */
 export async function importLegacyConfigOnce<T>(
   options: LegacyImportOptions<T>,
 ): Promise<LegacyImportResult<T>> {
+  const legacy = options.legacy ?? defaultLegacyPort;
+  const markerKey = options.markerKey ?? `${options.legacyKey}.__migrated`;
+  const markDone = () => {
+    try {
+      legacy.set(markerKey, '1');
+    } catch {
+      // File state is authoritative; failing to persist the marker must not fail the import.
+    }
+  };
+
   const current = await options.read();
   if (current.kind === 'value') {
+    markDone();
     return { status: 'kept-file', value: current.value };
   }
   if (current.kind === 'tombstone') {
+    markDone();
     return { status: 'kept-tombstone' };
   }
 
-  const legacy = options.legacy ?? defaultLegacyPort;
+  try {
+    if (legacy.get(markerKey) !== null) {
+      return { status: 'already-imported' };
+    }
+  } catch {
+    return { status: 'empty' };
+  }
+
   let raw: string | null = null;
   try {
     raw = legacy.get(options.legacyKey);
@@ -252,6 +296,7 @@ export async function importLegacyConfigOnce<T>(
   }
 
   await options.write(parsed);
+  markDone();
   if (options.keepLegacy === false) {
     try {
       legacy.set(options.legacyKey, null);
