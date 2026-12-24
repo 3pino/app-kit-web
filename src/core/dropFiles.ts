@@ -128,7 +128,7 @@ export function joinRel(parent: string, name: string): string {
 }
 
 /**
- * Linux: ネイティブのドロップを知らせる（ドロップのたびに届く。どの画面へ送るかは呼ぶ側が決める）。
+ * Linux: ネイティブのドロップを通知する（ドロップのたびに届く。どの画面へ送るかは呼ぶ側が決める）。
  * 位置は物理ピクセルから CSS ピクセルに直して渡す（同じペイロードの中で。別のイベントとの順序に頼らない）。
  */
 export async function listenOsDrop(handler: (ev: OsDropEvent) => void): Promise<UnlistenFn> {

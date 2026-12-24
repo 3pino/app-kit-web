@@ -16,7 +16,7 @@ import { isAndroid, isTauri } from './platform';
 export type HapticsOptions = {
   /** アプリの設定が「振動する」か。振動のたびと、ネイティブへ送るときに読む */
   isEnabled: () => boolean;
-  /** 設定の変更を知らせてもらう購読関数。渡せば start が購読し、変わるたびに sync する。返り値で外す */
+  /** 設定の変更の通知を受ける購読関数。渡せば start が購読し、変わるたびに sync する。返り値で外す */
   subscribe?: (notify: () => void) => () => void;
 };
 

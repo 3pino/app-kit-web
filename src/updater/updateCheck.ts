@@ -18,7 +18,7 @@ export function canBackgroundCheck(state: UpdateState): boolean {
   return state.kind === 'idle' || state.kind === 'latest' || state.kind === 'error';
 }
 
-/** 新しい版があり、まだ知らせていない版なら、その版番号。なければ null */
+/** 新しい版があり、未通知の版なら、その版番号。なければ null */
 export function versionToNotify(state: UpdateState, notifiedVersion: string | null): string | null {
   if (state.kind !== 'available') return null;
   return state.version === notifiedVersion ? null : state.version;

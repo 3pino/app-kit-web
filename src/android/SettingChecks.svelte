@@ -23,7 +23,7 @@
     items: { id: SettingId; name: string; description?: string }[];
     /** 確認と「修正」の仕組み（既定は tauri-plugin-shizuku） */
     backend?: SettingsBackend;
-    /** 「修正」の結果の知らせ（トーストなど） */
+    /** 「修正」の結果の表示（トーストなど） */
     notify?: (text: string, kind?: 'info' | 'error') => void;
     /** 確認・「修正」のたびに、結果を受ける（アプリの状態を読み直すなど） */
     onchange?: (result: ChecksResult) => void;
