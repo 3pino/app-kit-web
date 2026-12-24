@@ -20,3 +20,4 @@ export * from './swipe';
 export * from './pasteSource';
 export * from './hotkeys';
 export * from './hotkeyBook';
+export * from './configFile';
