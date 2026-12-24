@@ -53,6 +53,14 @@
       "types": "./src/settings/*.ts",
       "default": "./src/settings/*.ts"
     },
+    "./dev": {
+      "types": "./src/dev/index.ts",
+      "default": "./src/dev/index.ts"
+    },
+    "./dev/*": {
+      "types": "./src/dev/*.ts",
+      "default": "./src/dev/*.ts"
+    },
     "./testing/*": {
       "types": "./src/testing/*.ts",
       "default": "./src/testing/*.ts"

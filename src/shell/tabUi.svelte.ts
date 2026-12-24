@@ -11,7 +11,9 @@ export class TabUi<T extends string> {
   /** The tab back goes to when nothing else is open; back from it sends the app to the background. */
   readonly home: T;
   tab = $state<T>() as T;
-  isMobile = $state(typeof matchMedia === 'function' ? matchMedia(MOBILE_QUERY).matches : false);
+  private narrow = typeof matchMedia === 'function' ? matchMedia(MOBILE_QUERY).matches : false;
+  mobileForced = $state(false);
+  isMobile = $state(false);
   // Not reactive: pushing a layer from inside an $effect must not re-run that effect (it would read and write it).
   private layers: { close: () => void }[] = [];
   /** Bumped when layers change, so depth() readers (Android back history) update. pushLayer only writes it. */
@@ -22,9 +24,28 @@ export class TabUi<T extends string> {
     this.home = home;
     this.tab = home;
     this.shell = shell;
+    this.applyMobile();
     if (typeof matchMedia === 'function') {
-      matchMedia(MOBILE_QUERY).addEventListener('change', (e) => (this.isMobile = e.matches));
+      matchMedia(MOBILE_QUERY).addEventListener('change', (e) => {
+        this.narrow = e.matches;
+        this.applyMobile();
+      });
     }
+  }
+
+  /** Forces the mobile layout regardless of width; `false` returns to width-based mode. */
+  forceMobile(on: boolean): void {
+    this.mobileForced = on;
+    this.applyMobile();
+  }
+
+  private applyMobile(): void {
+    this.isMobile = this.mobileForced || this.narrow;
+    if (typeof document === 'undefined') return;
+    const el = document.documentElement;
+    el.classList.toggle('is-mobile', this.isMobile);
+    if (this.mobileForced) el.dataset.devMobile = 'true';
+    else delete el.dataset.devMobile;
   }
 
   toast(text: string, kind: 'info' | 'error' = 'info', action?: { label: string; run: () => void }, ms: number | null = 5000): number {
