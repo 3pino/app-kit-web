@@ -2,9 +2,9 @@ import { getItem, setItem } from '../core/storage';
 import { canBackgroundCheck, isCheckDue, UPDATE_CHECK_FOCUS_GAP_MS, UPDATE_CHECK_INTERVAL_MS, versionToNotify } from './updateCheck';
 import type { UpdateState } from './types';
 
-// アプリのアップデートを裏で確認し、新しい版があれば知らせる（対応している環境だけ）。
-// 起動時・6 時間おき・フォーカスが戻ったとき（前回から 1 時間たっていれば）に確認する。同じ版は 1 回だけ知らせる。
-// 知らせ方（文言・表示・押したときの動作）はアプリが notify で決める。時刻と知らせた版は localStorage に置く（キーは updateWatchKeys）。
+// アプリのアップデートを裏で確認し、新しい版があれば通知する（対応している環境のみ）。
+// 起動時・6 時間おき・フォーカスが戻ったとき（前回から 1 時間たっていれば）に確認する。同じ版の通知は 1 回のみ。
+// 通知の方法（文言・表示・押したときの動作）はアプリが notify で決める。時刻と通知済みの版は localStorage に置く（キーは updateWatchKeys）。
 
 /** 定期の確認の時計の刻み（間隔の判定は isCheckDue で行う） */
 export const UPDATE_WATCH_TICK_MS = 30 * 60 * 1000;
@@ -19,7 +19,7 @@ export type UpdateWatchDeps = {
   updater: { supported: boolean; state: UpdateState; check(opts?: { quiet?: boolean }): Promise<void> };
   /** 保存キーの前に付けるアプリの名前（'disnans' など） */
   keyPrefix: string;
-  /** 新しい版を知らせる（同じ版では 1 回だけ呼ぶ） */
+  /** 新しい版を通知する（同じ版では 1 回のみ呼ぶ） */
   notify(version: string): void;
   now?: () => number;
 };
