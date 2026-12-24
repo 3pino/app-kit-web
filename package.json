@@ -108,7 +108,7 @@
     }
   },
   "devDependencies": {
-    "@3pino/design-system": "github:3pino/design-system#v0.7.0",
+    "@3pino/design-system": "github:3pino/design-system#v0.8.0",
     "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.4.3",
     "@lucide/svelte": "^1.74.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
