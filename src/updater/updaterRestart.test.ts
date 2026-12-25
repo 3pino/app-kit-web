@@ -1,0 +1,278 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TabUi } from '../shell/tabUi.svelte';
+import { Updater, type UpdateBackend, type UpdateConfirm } from './updater.svelte';
+import type { RestartPlugin, UpdateStatus } from './restartPlugin';
+import type { DesktopUpdate } from './types';
+
+// The update button with tauri-plugin-update-restart: the plugin, the updater's `Update` and the dialog are fakes
+
+const idle: UpdateStatus = { work: [], mark: 'a:0' };
+const busy = (mark: string, ...labels: string[]): UpdateStatus => ({ work: labels.map((label) => ({ kind: label, label })), mark });
+
+type Options = {
+  os?: 'windows' | 'linux';
+  status?: UpdateStatus | null;
+  plugin?: Partial<RestartPlugin>;
+  update?: Partial<DesktopUpdate>;
+  backend?: Partial<UpdateBackend>;
+  confirm?: UpdateConfirm;
+};
+
+function setup(options: Options = {}) {
+  const log: string[] = [];
+  const status = options.status === undefined ? idle : options.status;
+  const plugin: RestartPlugin = {
+    os: () => options.os ?? 'linux',
+    status: async () => (log.push('status'), status),
+    prepare: async (mark) => (log.push(`prepare ${mark}`), { result: 'ready' }),
+    abort: async () => void log.push('abort'),
+    restart: async (mark) => (log.push(`restart ${mark}`), { result: 'restarting' }),
+    downloadDeb: async (rid, on) => {
+      log.push(`download_deb ${rid}`);
+      on({ event: 'Started', data: { contentLength: 10 } });
+      on({ event: 'Progress', data: { chunkLength: 10 } });
+      on({ event: 'Finished' });
+      return 7;
+    },
+    installDeb: async (rid, mark) => (log.push(`install_deb ${rid} ${mark}`), { result: 'installed' }),
+    close: async (rid) => void log.push(`close_deb ${rid}`),
+    ...options.plugin,
+  };
+  const update: DesktopUpdate = {
+    version: '1.1.0',
+    body: 'notes',
+    rid: 3,
+    download: async () => void log.push('download'),
+    install: async () => void log.push('install'),
+    downloadAndInstall: async () => void log.push('downloadAndInstall'),
+    close: async () => {},
+    ...options.update,
+  };
+  const backend: UpdateBackend = {
+    kind: () => 'desktop',
+    version: async () => '1.0.0',
+    checkDesktop: async () => update,
+    relaunch: async () => void log.push('relaunch'),
+    fetchLatestAndroid: async () => ({ tag_name: 'v1.1.0', body: null, assets: [] }),
+    canInstallAndroid: async () => true,
+    openInstallSettings: async () => {},
+    downloadAndInstallAndroid: async () => {},
+    openReleasePage: async () => {},
+    restartPlugin: plugin,
+    ...options.backend,
+  };
+  const confirm = vi.fn(options.confirm ?? (async () => (log.push('confirm'), true)));
+  const updater = new Updater(backend, true, { confirm });
+  const install = async () => {
+    await updater.check();
+    await updater.install();
+  };
+  return { log, updater, confirm, install };
+}
+
+const available = { kind: 'available', version: '1.1.0', notes: 'notes' };
+
+describe('Updater with tauri-plugin-update-restart', () => {
+  it('works as before for an app without the plugin', async () => {
+    const { log, confirm, install } = setup({ status: null });
+    await install();
+    expect(log).toEqual(['status', 'downloadAndInstall', 'relaunch']);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('does not ask the plugin while only checking', async () => {
+    const { log, updater } = setup();
+    await updater.check();
+    expect(log).toEqual([]);
+  });
+
+  it('Linux: downloads the deb, installs it, then saves and restarts, without asking when there is no work', async () => {
+    const { log, updater, confirm, install } = setup();
+    await install();
+    expect(log).toEqual(['status', 'download_deb 3', 'install_deb 7 a:0', 'close_deb 7', 'restart a:0']);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(updater.state).toEqual({ kind: 'installing' });
+  });
+
+  it('Windows: downloads, saves, then runs the installer', async () => {
+    const { log, updater, install } = setup({ os: 'windows' });
+    await install();
+    expect(log).toEqual(['status', 'download', 'prepare a:0', 'install']);
+    expect(updater.state).toEqual({ kind: 'installing' });
+  });
+
+  it('asks before downloading while work is in progress, naming it on one line', async () => {
+    const { log, confirm, install } = setup({ status: busy('a:2', '通話中', '送信中') });
+    await install();
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中・送信中', okLabel: '更新' });
+    expect(log).toEqual(['status', 'confirm', 'download_deb 3', 'install_deb 7 a:2', 'close_deb 7', 'restart a:2']);
+  });
+
+  it('asks with the dialog of a TabUi', async () => {
+    const ui = new TabUi<'home'>('home');
+    const { updater } = setup({ status: busy('a:1', '通話中') });
+    updater.confirm = ui.confirm;
+    await updater.check();
+    const installing = updater.install();
+    await vi.waitFor(() => expect(ui.shell.confirmReq).toMatchObject({ title: '中断して更新しますか？', body: '通話中', okLabel: '更新' }));
+    ui.shell.confirmReq!.resolve(false);
+    await installing;
+    expect(updater.state).toEqual(available);
+  });
+
+  it('does nothing when the user cancels', async () => {
+    const { log, updater, install } = setup({ status: busy('a:1', '通話中'), confirm: async () => false });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('Windows: asks again about work that started during the download', async () => {
+    const prepare = vi
+      .fn<RestartPlugin['prepare']>()
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '送信中') })
+      .mockResolvedValueOnce({ result: 'ready' });
+    const { log, confirm, install } = setup({ os: 'windows', plugin: { prepare } });
+    await install();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(prepare.mock.calls).toEqual([['a:0'], ['a:5']]);
+    expect(log).toEqual(['status', 'download', 'confirm', 'install']);
+  });
+
+  it('Windows: does not install when the second question is cancelled', async () => {
+    const { log, updater, install } = setup({
+      os: 'windows',
+      plugin: { prepare: async () => ({ result: 'confirm', status: busy('a:5', '送信中') }) },
+      confirm: async () => false,
+    });
+    await install();
+    expect(log).toEqual(['status', 'download']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('Windows: restarts as before when the installer does not start', async () => {
+    const { log, updater, install } = setup({
+      os: 'windows',
+      update: {
+        install: async () => {
+          throw new Error('cancelled by the user');
+        },
+      },
+    });
+    await install();
+    expect(log).toEqual(['status', 'download', 'prepare a:0', 'abort']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'cancelled by the user' });
+  });
+
+  it('Windows: does not run the installer when the app cannot save', async () => {
+    const { log, updater, install } = setup({
+      os: 'windows',
+      plugin: {
+        prepare: async () => {
+          throw new Error('cannot save what must not be lost');
+        },
+      },
+    });
+    await install();
+    expect(log).toEqual(['status', 'download']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+  });
+
+  it('Linux: a dismissed password prompt changes nothing', async () => {
+    const { log, updater, install } = setup({ plugin: { installDeb: async () => ({ result: 'cancelled' }) } });
+    await install();
+    expect(log).toEqual(['status', 'download_deb 3', 'close_deb 7']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('Linux: does not restart when dpkg fails', async () => {
+    const { log, updater, install } = setup({
+      plugin: {
+        installDeb: async () => {
+          throw 'dpkg failed: x';
+        },
+      },
+    });
+    await install();
+    expect(log).toEqual(['status', 'download_deb 3', 'close_deb 7']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'dpkg failed: x' });
+  });
+
+  it('Linux: asks again before the password prompt about work that started during the download', async () => {
+    const installDeb = vi
+      .fn<RestartPlugin['installDeb']>()
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '転送中') })
+      .mockResolvedValueOnce({ result: 'installed' });
+    const { log, install } = setup({ plugin: { installDeb } });
+    await install();
+    expect(installDeb.mock.calls).toEqual([[7, 'a:0'], [7, 'a:5']]);
+    expect(log).toEqual(['status', 'download_deb 3', 'confirm', 'close_deb 7', 'restart a:5']);
+  });
+
+  it('Linux: runs what the app does after the install before restarting, also when that fails', async () => {
+    const log: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { updater, install } = setup({
+      plugin: {
+        installDeb: async () => (log.push('install_deb'), { result: 'installed' }),
+        restart: async () => (log.push('restart'), { result: 'restarting' }),
+      },
+      backend: {
+        afterInstall: async () => {
+          log.push('after');
+          throw new Error('no fcitx5');
+        },
+      },
+    });
+    await install();
+    expect(log).toEqual(['install_deb', 'after', 'restart']);
+    expect(updater.state).toEqual({ kind: 'installing' });
+    warn.mockRestore();
+  });
+
+  it('Linux: leaves the restart to the app when work started during the password prompt', async () => {
+    const { updater, confirm, install } = setup({
+      plugin: { restart: async () => ({ result: 'deferred', status: busy('a:5', '通話中') }) },
+    });
+    await install();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(updater.state).toEqual({ kind: 'installing' });
+  });
+
+  it('asks before restarting when the plugin does', async () => {
+    const restart = vi
+      .fn<RestartPlugin['restart']>()
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '通話中') })
+      .mockResolvedValueOnce({ result: 'restarting' });
+    const { confirm, install } = setup({ plugin: { restart } });
+    await install();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(restart.mock.calls).toEqual([['a:0'], ['a:5']]);
+  });
+
+  it('does not interrupt work without a way to ask', async () => {
+    const { log, updater } = setup({ status: busy('a:1', '通話中') });
+    updater.confirm = undefined;
+    await updater.check();
+    await updater.install();
+    expect(log).toEqual(['status']);
+    expect(updater.state.kind).toBe('error');
+  });
+
+  it('a second press while the question is open does nothing', async () => {
+    let answer!: (ok: boolean) => void;
+    const { log, updater, confirm } = setup({
+      status: busy('a:1', '通話中'),
+      confirm: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await updater.check();
+    const first = updater.install();
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
+    await updater.install();
+    await updater.check();
+    answer(false);
+    await first;
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual(available);
+  });
+});

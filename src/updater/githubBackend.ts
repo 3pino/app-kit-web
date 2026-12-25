@@ -5,8 +5,9 @@
 // Tauri の API は、使うときに読み込む（Tauri 以外・試験では読まれない）。
 import { isAndroid, isTauri } from '../core/platform';
 import { invokeNative } from '../core/nativeInvoke';
+import { tauriRestartPlugin } from './restartPlugin';
 import type { AndroidRelease } from './types';
-import { Updater, type UpdateBackend } from './updater.svelte';
+import { Updater, type UpdateBackend, type UpdaterOptions } from './updater.svelte';
 
 export type GithubUpdateBackendOptions = {
   /** リリースを置く GitHub のリポジトリ（`owner/name`）。tauri.conf.json の `plugins.apk-updater.repo` と同じにする */
@@ -61,6 +62,7 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
 
   return {
     kind,
+    restartPlugin: tauriRestartPlugin,
     async version() {
       const { getVersion } = await import('@tauri-apps/api/app');
       return getVersion();
@@ -112,6 +114,6 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
 }
 
 /** Creates an Updater wired to GitHub releases and Tauri/APK updates. */
-export function createGithubUpdater(opts: GithubUpdateBackendOptions, supported = isTauri()): Updater {
-  return new Updater(createGithubUpdateBackend(opts), supported);
+export function createGithubUpdater(opts: GithubUpdateBackendOptions & UpdaterOptions, supported = isTauri()): Updater {
+  return new Updater(createGithubUpdateBackend(opts), supported, { confirm: opts.confirm });
 }

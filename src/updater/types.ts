@@ -16,12 +16,20 @@ export type DesktopDownloadEvent =
   | { event: 'Progress'; data: { chunkLength: number } }
   | { event: 'Finished' };
 
-/** 見つかったデスクトップの更新（plugin-updater の Update の、使う部分だけ） */
+/** A desktop update that was found (the parts of plugin-updater's `Update` that are used) */
 export type DesktopUpdate = {
   version: string;
   body?: string | null;
   downloadAndInstall(onEvent: (ev: DesktopDownloadEvent) => void): Promise<void>;
   close(): Promise<void>;
+  // With tauri-plugin-update-restart, the app saves between the download and the install. A wrapper of `Update` passes
+  // these on
+  /** Linux: the resource of the `Update`, for the plugin's download of the deb */
+  rid?: number;
+  /** Windows */
+  download?(onEvent: (ev: DesktopDownloadEvent) => void): Promise<void>;
+  /** Windows: quits the app once the installer started */
+  install?(): Promise<void>;
 };
 
 /** GitHub のリリース（Android の APK を探すため。形は GitHub の API の応答と同じ） */

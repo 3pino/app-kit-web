@@ -12,6 +12,7 @@
 | `storage` | `localStorage`・`sessionStorage` を包む（使えない環境で例外にしない）。`setItemOrThrow` は容量不足を呼び出し元へ返す | 直接の `localStorage` 利用は、アプリではこのモジュールにまとめる |
 | `localKeys` | 登録された localStorage のキーの照合（`findRegisteredKey`）と、登録の 1 件の基本の型（`LocalKeyEntry<Kind>`） | 登録の表そのものはアプリが持つ。規則を試験で止める走査は `testing/localKeysScan`（下） |
 | `nativeInvoke` | `invokeNative(plugin, cmd, args)` で Tauri のプラグインを呼ぶ | プラグイン名の型はアプリが決める（文字列） |
+| `updateRestart` | 作業の登録と、更新で終了する前の保存・起動後の復元（tauri-kit の `tauri-plugin-update-restart`）。使い方は [README](../README.md#更新のときの終了と復元) | プラグインのフックは webview ごとに 1 組なので、アプリは `set_hooks` を直接呼ばない |
 | `foreground` | ウィンドウに戻ったとき（focus・visibilitychange）に呼ぶ | 返り値で外す |
 | `haptics` | `createHaptics({ isEnabled, subscribe? })` → `{ vibrate, sync, start }`。操作の合図の短い振動。Tauri の Android ではネイティブ（`tauri-plugin-haptics`。サイレント・集中モードでも止める）、それ以外は `navigator.vibrate` | `setHaptics(haptics.vibrate)` で `ui-kit-web` の部品の振動も同じにする。`start()` は起動時・前面復帰・設定変更で、設定をネイティブへ送る |
 | `refreshGate` | 読み直しを最短の間隔で間引く | 失敗しても記録は残す |
