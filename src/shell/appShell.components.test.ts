@@ -103,6 +103,26 @@ describe('startAppShell', () => {
       expect(ui.depth()).toBe(0);
     });
 
+    it('calls a pushLayer that is a method on its own object', () => {
+      class Layers {
+        closers: (() => void)[] = [];
+        request = () => null;
+        pushLayer(close: () => void) {
+          this.closers.push(close);
+          return () => {
+            this.closers = this.closers.filter((c) => c !== close);
+          };
+        }
+      }
+      const layers = new Layers();
+      start(new TabUi<string>('home'), { confirmLayer: layers });
+      const close = () => {};
+      const remove = openBackLayer(close);
+      expect(layers.closers).toEqual([close]);
+      remove();
+      expect(layers.closers).toEqual([]);
+    });
+
     it('backLayer is used instead when it is passed', () => {
       const ui = new TabUi<string>('home');
       const remove = vi.fn();

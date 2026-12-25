@@ -77,7 +77,9 @@ export function startAppShell(opts: AppShellOptions): void {
   const devtools = opts.devtools ?? true;
   const openExternal = opts.openExternal ?? ((href: string) => void openWithOpener(href).catch(() => {}));
 
-  const backLayer = opts.backLayer ?? opts.confirmLayer?.pushLayer;
+  // Called on confirmLayer itself, so a pushLayer that is a class method keeps its `this`
+  const layers = opts.confirmLayer;
+  const backLayer: BackLayer | undefined = opts.backLayer ?? (layers && ((close) => layers.pushLayer(close)));
 
   onMount(() => {
     const previousBackLayer = backLayer ? setBackLayer(backLayer) : null;
