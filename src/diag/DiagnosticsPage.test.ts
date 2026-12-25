@@ -63,7 +63,7 @@ describe('DiagnosticsRow', () => {
 });
 
 describe('DiagnosticsPage', () => {
-  it('keeps actions disabled while serverStatus is pending, then shows server upload button', async () => {
+  it('allows saving while serverStatus is pending, and keeps a hidden slot for the upload button', async () => {
     let resolveStatus!: (s: DiagServerStatus) => void;
     const backend = makeBackend({
       serverStatus: vi.fn(
@@ -80,8 +80,13 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
     flushSync();
     expect(backend.setContext).toHaveBeenCalledWith([{ key: 'chat', value: 'connected' }]);
-    // Export button stays disabled until server status resolves (prevents jumping primary button).
-    expect(button('保存')?.disabled).toBe(true);
+    // Saving does not wait for the server. The upload button holds its place, hidden and disabled,
+    // so that it cannot appear under a pointer aimed at another button.
+    expect(button('保存')?.disabled).toBe(false);
+    expect(button('サーバーに送信')?.disabled).toBe(true);
+    expect(button('サーバーに送信')?.closest('.diag-send-slot.pending')).not.toBeNull();
+    button('保存')!.click();
+    await vi.waitFor(() => expect(backend.save).toHaveBeenCalledWith(7));
     expect(document.querySelector('.diag-preview-scroll')?.getAttribute('tabindex')).toBe('0');
     expect(document.querySelector('.diag-preview-scroll')?.getAttribute('aria-label')).toBe('診断ログの本文');
 
@@ -90,6 +95,7 @@ describe('DiagnosticsPage', () => {
     flushSync();
 
     expect(document.querySelector('.diag-preview')!.textContent).toBe(sampleReport.text);
+    expect(button('サーバーに送信')?.closest('.diag-send-slot.pending')).toBeNull();
     button('サーバーに送信')!.click();
     await vi.waitFor(() => expect(backend.send).toHaveBeenCalledWith(7));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('送信しました #01JK8WTEST'));
@@ -106,14 +112,13 @@ describe('DiagnosticsPage', () => {
     });
     instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
-    await vi.waitFor(() => expect(button('保存')?.disabled).toBe(false));
-    flushSync();
-    expect(button('サーバーに送信')).toBeUndefined();
+    await vi.waitFor(() => expect(button('サーバーに送信')).toBeUndefined());
+    expect(button('保存')?.disabled).toBe(false);
     expect(button('コピー')).toBeDefined();
     expect(button('コピー')?.disabled).toBe(false);
   });
 
-  it('enables export after serverStatus timeout', async () => {
+  it('drops the upload slot after serverStatus timeout', async () => {
     vi.useFakeTimers();
     try {
       const backend = makeBackend({
@@ -122,7 +127,8 @@ describe('DiagnosticsPage', () => {
       instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
       await vi.advanceTimersByTimeAsync(0);
       flushSync();
-      expect(button('保存')?.disabled).toBe(true);
+      expect(button('保存')?.disabled).toBe(false);
+      expect(button('サーバーに送信')?.disabled).toBe(true);
 
       await vi.advanceTimersByTimeAsync(SERVER_STATUS_TIMEOUT_MS);
       flushSync();

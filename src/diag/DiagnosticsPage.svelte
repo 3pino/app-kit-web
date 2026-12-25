@@ -50,7 +50,9 @@
 
   const canSend = $derived(serverStatus.configured && serverStatus.supported && !serverStatus.offline);
   const busy = $derived(building || sending || exporting || clearing);
-  const actionsDisabled = $derived(busy || statusLoading || preview === null);
+  // saving, sharing and copying do not need the server, so they never wait for its status
+  const exportDisabled = $derived(busy || preview === null);
+  const sendDisabled = $derived(exportDisabled || statusLoading);
 
   let sendLock = false;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -163,7 +165,7 @@
   }
 
   async function exportReport(): Promise<void> {
-    if (!preview || exporting || building || clearing || statusLoading) return;
+    if (!preview || exporting || building || clearing) return;
     exporting = true;
     try {
       if (android) {
@@ -247,35 +249,30 @@
 
   <div class="diag-content">
     <div class="diag-actions">
-      {#if canSend}
-        <Button
-          class="diag-send"
-          variant="primary"
-          icon={Send}
-          disabled={actionsDisabled}
-          onclick={() => void sendReport()}
-        >
-          {sending ? '送信中' : 'サーバーに送信'}
-        </Button>
-        <Button
-          class="diag-export"
-          icon={android ? Share2 : Download}
-          disabled={actionsDisabled}
-          onclick={() => void exportReport()}
-        >
-          {android ? '共有' : '保存'}
-        </Button>
-      {:else}
-        <Button
-          class="diag-export"
-          variant="primary"
-          icon={android ? Share2 : Download}
-          disabled={actionsDisabled}
-          onclick={() => void exportReport()}
-        >
-          {android ? '共有' : '保存'}
-        </Button>
+      {#if canSend || statusLoading}
+        <!-- The slot is kept (hidden) until the status is known, so that the send button never appears under
+             a pointer that was about to press another button. -->
+        <span class="diag-send-slot" class:pending={!canSend}>
+          <Button
+            class="diag-send"
+            variant="primary"
+            icon={Send}
+            disabled={sendDisabled}
+            onclick={() => void sendReport()}
+          >
+            {sending ? '送信中' : 'サーバーに送信'}
+          </Button>
+        </span>
       {/if}
+      <Button
+        class="diag-export"
+        variant={canSend || statusLoading ? 'default' : 'primary'}
+        icon={android ? Share2 : Download}
+        disabled={exportDisabled}
+        onclick={() => void exportReport()}
+      >
+        {android ? '共有' : '保存'}
+      </Button>
       <Button
         class="diag-copy"
         icon={Copy}
@@ -362,6 +359,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+  }
+  .diag-send-slot {
+    display: flex;
+  }
+  .diag-send-slot.pending {
+    visibility: hidden;
   }
   .diag-progress {
     display: flex;
