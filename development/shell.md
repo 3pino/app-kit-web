@@ -23,6 +23,7 @@
 - **幅**: `isMobile` は `MOBILE_QUERY`（`(max-width: 767px)`）に合わせて変わり、`<html>` の `is-mobile` クラスを切り替える。`forceMobile(on)` で幅に関係なく強制でき、強制中は `mobileForced` が `true` で `<html data-dev-mobile="true">` になる。
 - **戻る操作の層**: `pushLayer(close)` は外すための関数を返す（2 回呼んでもよい）。層の配列はリアクティブにしないので、`$effect` の中から呼んでも、その effect を作り直さない。`depth()` は「層の数 + ホーム以外のタブなら 1」。`back()` は新しい層を外してから `close` を呼び、層がなければホームへ戻る。どちらもなければ false。
 - **トースト・確認**: `toast()`・`confirm()` は `shell` に委ねる。
+- **更新の後の復元**: `updateRestart.tabs(ui)` でタブを戻す（`tabChanged` は呼ばない）。サブ画面は `updateRestart.screen()` で足す（[README](../README.md#更新のときの終了と復元)）。
 
 ```ts
 class Ui extends TabUi<Tab> {

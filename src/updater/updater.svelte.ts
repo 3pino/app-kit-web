@@ -1,5 +1,6 @@
 import { isNewer } from '../core/semver';
-import type { AndroidRelease, DesktopUpdate, UpdateState } from './types';
+import type { RestartPlugin, UpdateStatus } from './restartPlugin';
+import type { AndroidRelease, DesktopDownloadEvent, DesktopUpdate, UpdateState } from './types';
 
 // アプリ自身のアップデート（デスクトップは Tauri のアップデーター、Android は APK を直接入れる）。
 // 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend の向こう側。アプリが渡す。
@@ -13,6 +14,13 @@ export type UpdateBackend = {
   checkDesktop(): Promise<DesktopUpdate | null>;
   /** デスクトップ: 更新のあと、アプリを起動し直す */
   relaunch(): Promise<void>;
+  /** Desktop: tauri-plugin-update-restart. Left out, or an app without the plugin: install and relaunch without saving */
+  restartPlugin?: RestartPlugin;
+  /**
+   * Desktop: runs once the new version is installed, before the app starts again (Linux; on Windows the installer quits
+   * the app first). A failure does not stop the restart
+   */
+  afterInstall?(): Promise<void>;
   /** Android: 最新のリリース（失敗は例外。メッセージは画面に出る） */
   fetchLatestAndroid(): Promise<AndroidRelease>;
   /** Android: APK を入れてよいか（許可）。許可がなければ、許可の画面を開く */
@@ -28,6 +36,14 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Asks the user; `confirm` of the app's `TabUi` or `Shell` */
+export type UpdateConfirm = (opts: { title: string; body: string; okLabel: string }) => Promise<boolean>;
+
+export type UpdaterOptions = {
+  /** Needed with tauri-plugin-update-restart: asked before an update interrupts work in progress */
+  confirm?: UpdateConfirm;
+};
+
 export class Updater {
   version = $state<string | null>(null);
   state = $state<UpdateState>({ kind: 'idle' });
@@ -35,12 +51,16 @@ export class Updater {
   readonly supported: boolean;
   private apply: (() => Promise<void>) | null = null;
   private busy = false;
+  /** Also settable later, for an app whose confirmation dialog does not exist yet when this is made */
+  confirm: UpdateConfirm | undefined;
 
   constructor(
     private readonly backend: UpdateBackend,
     supported: boolean,
+    options: UpdaterOptions = {},
   ) {
     this.supported = supported;
+    this.confirm = options.confirm;
   }
 
   async loadVersion(): Promise<void> {
@@ -99,36 +119,129 @@ export class Updater {
       this.state = { kind: 'latest' };
       return;
     }
-    this.state = { kind: 'available', version: update.version, notes: update.body ?? null };
+    const available: UpdateState = { kind: 'available', version: update.version, notes: update.body ?? null };
+    this.state = available;
     if (!prepareInstall) {
       await update.close();
       return;
     }
     this.apply = async () => {
       try {
-        await this.installDesktop(update);
+        await this.installDesktop(update, available);
       } finally {
-        // インストーラー側で既に解放されている場合は無視する。
+        // The installer may have released it already
         await update.close().catch(() => {});
       }
     };
   }
 
-  private async installDesktop(update: DesktopUpdate): Promise<void> {
+  private async installDesktop(update: DesktopUpdate, available: UpdateState): Promise<void> {
+    const plugin = this.backend.restartPlugin;
+    const status = plugin ? await plugin.status() : null;
+    if (!plugin || !status) return this.installAndRelaunch(update);
+
+    // Asked before the download, and again about work that starts after that. Cancelling changes nothing
+    const mark = await this.confirmWork(status);
+    if (mark === null) return;
+    if (plugin.os() === 'windows') await this.installOnWindows(plugin, mark, update, available);
+    else await this.installOnLinux(plugin, mark, update, available);
+  }
+
+  private async installAndRelaunch(update: DesktopUpdate): Promise<void> {
+    const progress = this.startDownload();
+    await update.downloadAndInstall((ev) => {
+      if (ev.event === 'Finished') this.state = { kind: 'installing' };
+      else progress(ev);
+    });
+    this.state = { kind: 'installing' };
+    await this.runAfterInstall();
+    await this.backend.relaunch();
+  }
+
+  /** Download, save and interrupt, then run the installer, which quits and starts the app */
+  private async installOnWindows(plugin: RestartPlugin, mark: string, update: DesktopUpdate, available: UpdateState): Promise<void> {
+    if (!update.download || !update.install) throw new Error('the update cannot be downloaded and installed separately');
+    await update.download(this.startDownload());
+    for (;;) {
+      const outcome = await plugin.prepare(mark);
+      if (outcome.result === 'ready') break;
+      const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
+      if (next === null) {
+        this.state = available;
+        return;
+      }
+      mark = next;
+    }
+    this.state = { kind: 'installing' };
+    try {
+      await update.install();
+    } catch (e) {
+      // The installer did not start (UAC dismissed): restart, back to how the app was
+      await plugin.abort().catch(() => {});
+      throw e;
+    }
+  }
+
+  /** Download, install the deb while the app runs, then save and restart */
+  private async installOnLinux(plugin: RestartPlugin, mark: string, update: DesktopUpdate, available: UpdateState): Promise<void> {
+    if (update.rid === undefined) throw new Error('the update has no `rid` to download the deb with');
+    const deb = await plugin.downloadDeb(update.rid, this.startDownload());
+    try {
+      for (;;) {
+        this.state = { kind: 'installing' };
+        const outcome = await plugin.installDeb(deb, mark);
+        if (outcome.result === 'installed') break;
+        const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
+        if (next === null) {
+          this.state = available;
+          return;
+        }
+        mark = next;
+      }
+    } finally {
+      void plugin.close(deb).catch(() => {});
+    }
+    await this.runAfterInstall();
+    for (;;) {
+      const outcome = await plugin.restart(mark);
+      // 'deferred': work started during the install, and the app restarts by itself once it ends
+      if (outcome.result === 'restarting' || outcome.result === 'deferred') return;
+      const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
+      if (next === null) break;
+      mark = next;
+    }
+    this.state = available;
+  }
+
+  /** The mark that confirms the work in `status`, asked about only when there is work; null when the user cancels */
+  private async confirmWork(status: UpdateStatus): Promise<string | null> {
+    if (status.work.length === 0) return status.mark;
+    if (!this.confirm) throw new Error('Updater needs `confirm` to interrupt work in progress');
+    const body = status.work.map((w) => w.label).join('・');
+    const ok = await this.confirm({ title: '中断して更新しますか？', body, okLabel: '更新' });
+    return ok ? status.mark : null;
+  }
+
+  /** Shows the download, and returns what follows its progress */
+  private startDownload(): (ev: DesktopDownloadEvent) => void {
     let downloaded = 0;
     let total: number | null = null;
     this.state = { kind: 'downloading', downloaded, total };
-    await update.downloadAndInstall((ev) => {
+    return (ev) => {
       if (ev.event === 'Started') total = ev.data.contentLength ?? null;
       else if (ev.event === 'Progress') downloaded += ev.data.chunkLength;
-      else if (ev.event === 'Finished') {
-        this.state = { kind: 'installing' };
-        return;
-      }
+      else return;
       this.state = { kind: 'downloading', downloaded, total };
-    });
-    this.state = { kind: 'installing' };
-    await this.backend.relaunch();
+    };
+  }
+
+  private async runAfterInstall(): Promise<void> {
+    try {
+      await this.backend.afterInstall?.();
+    } catch (e) {
+      // The new version is installed: start it anyway
+      console.warn('after installing the update:', e);
+    }
   }
 
   private async checkAndroid(prepareInstall: boolean): Promise<void> {

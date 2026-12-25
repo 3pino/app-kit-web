@@ -6,7 +6,7 @@
 
 - **`@3pino/app-kit-web/core`（と `core/<名前>`）**: 画面に依らない TypeScript。Svelte の部品は持たない。一覧と各モジュールの役目は [development/core.md](development/core.md)。
 - **`@3pino/app-kit-web/shell`**: 画面の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）・タブのあるアプリの状態 `TabUi`・App.svelte の起動処理 `startAppShell()` と、部品 `shell/Toasts.svelte`・`shell/ConfirmDialog.svelte`。[development/shell.md](development/shell.md)。
-- **`@3pino/app-kit-web/updater`**: アップデートの状態を管理する `Updater`・判定（`updateCheck`）・状態の型と、部品 `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。設定の「バージョン」の行と更新の操作。Section で包むのは置く側）。仕組みへのインターフェースは `UpdateBackend`。GitHub のリリースと Tauri の updater を使うアプリは、`createGithubUpdateBackend({ repo: 'owner/name' })` か `createGithubUpdater({ repo: 'owner/name' })` で作れる（`@tauri-apps/plugin-updater`・`plugin-process`・`plugin-opener` を使う。Android は 3pino/tauri-kit の `apk-updater` を呼び、GitHub の API に接続できないときと上限（403・429）のときは `latest_tag` でタグを読む）。裏の確認 `startUpdateWatch`（起動時・6 時間おき・前回から 1 時間以上たって画面に戻ったときに確認し、同じ版は 1 回のみ `notify(version)` で通知する。保存キーは `keyPrefix` から作る）は、使うアプリが自分で呼ぶ。
+- **`@3pino/app-kit-web/updater`**: アップデートの状態を管理する `Updater`・判定（`updateCheck`）・状態の型と、部品 `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。設定の「バージョン」の行と更新の操作。Section で包むのは置く側）。仕組みへのインターフェースは `UpdateBackend`。GitHub のリリースと Tauri の updater を使うアプリは、`createGithubUpdateBackend({ repo: 'owner/name' })` か `createGithubUpdater({ repo: 'owner/name' })` で作れる（`@tauri-apps/plugin-updater`・`plugin-process`・`plugin-opener` を使う。Android は 3pino/tauri-kit の `apk-updater` を呼び、GitHub の API に接続できないときと上限（403・429）のときは `latest_tag` でタグを読む）。裏の確認 `startUpdateWatch`（起動時・6 時間おき・前回から 1 時間以上たって画面に戻ったときに確認し、同じ版は 1 回のみ `notify(version)` で通知する。保存キーは `keyPrefix` から作る）は、使うアプリが自分で呼ぶ。更新で保存して終了し、元の状態に戻す方法は、下の「更新のときの終了と復元」。
 - **`@3pino/app-kit-web/settings`**: 設定の 1 項目の部品（`settings/SettingsField.svelte`）と、項目の決まり（`SettingBinding`・`SettingControl`）。`select` の項目は ui-kit-web の `Select`（Android では欄の近くに開くメニュー）で表示する。読み書きはアプリが渡す。ホットキーの画面（`settings/HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））は、操作の一覧・いまのキー・保存を props で受ける（決まりは `core/hotkeyBook`）。
 - **`@3pino/app-kit-web/android`**: Android の権限の確認と「修正」（3pino/tauri-kit の `tauri-plugin-shizuku` を呼ぶ `shizuku`・`shizukuBackend`、表示する文の `SHIZUKU_TEXT`・`fixErrorText`）。足りない設定は、設定画面へ案内せずに Shizuku で付ける。画面は `android/SettingChecks.svelte`（`<SettingChecks items={[{ id: 'battery', name: '電池の最適化の対象外' }]} notify={…} />`。「Android の権限」の行を押すと項目ごとの確認が開き、不足があれば「修正」を表示する。開いたとき・アプリに戻ったときに確認し直す）。画面を別のプロセスで動かすアプリは、`backend` に自分の経路（`SettingsBackend`）を渡す。
 - **`@3pino/app-kit-web/dev`**: 開発者 CLI の WebView 側（`captureDom`・`startDevCliBridge`）。`mobile` を渡さないアプリは非対応を返す。
@@ -32,6 +32,46 @@ Rust が入れる注入値の名前が既定（`__APP_PLATFORM__`）と違うア
 import { configurePlatform } from '@3pino/app-kit-web/core/platform';
 configurePlatform({ globalName: '__MYAPP_PLATFORM__' });
 ```
+
+## 更新のときの終了と復元
+
+[tauri-kit の `tauri-plugin-update-restart`](https://github.com/3pino/tauri-kit#tauri-plugin-update-restart-の使い方) を入れた Windows・Linux のアプリは、更新のボタンを押すと、保存して終了し、新しい版で元の状態に戻ります。通話などの途中のときのみ、確認を求めます。プラグインの無いアプリと Android は、保存も確認もせずに入れます。
+
+1. アプリに、プラグインと権限 `update-restart:default` を足します。
+2. `Updater` に、確認の関数を渡します。無いと、作業の途中の更新はエラーになります。
+
+   ```ts
+   export const updater = createGithubUpdater({ repo: '3pino/offsave', confirm: ui.confirm });
+   ```
+
+   `new Updater(backend, supported, { confirm })` でも、後から `updater.confirm` に入れても渡せます。
+3. 戻すものと作業を、起動のときに渡します。
+
+   ```ts
+   import { updateRestart } from '@3pino/app-kit-web/core/updateRestart';
+
+   updateRestart.tabs(ui); // TabUi のタブ
+   updateRestart.screen('settingsSub', () => ui.settingsSub, (sub) => (ui.settingsSub = sub));
+   updateRestart.keep('draft', () => chat.draft || null, (text) => (chat.draft = text));
+   updateRestart.work('send', true); // 終わったら false
+   updateRestart.interrupt(() => call.end()); // 終了の前の中断
+   ```
+
+| 関数 | 使い方 |
+| --- | --- |
+| `keep(名前, 保存, 復元)` | 下書き・未送信・未保存の内容を、更新をまたいで残します。復元した後の保存は、アプリが行います。必要な間は、保存のたびに返します。無ければ `null` |
+| `screen(名前, 保存, 復元)` | サブ画面などの画面の状態。10 分より後の起動では戻りません |
+| `tabs(ui)` | `TabUi` のタブ。画面の状態と同じ扱いです |
+| `work(種類, 途中か)` | `call`・`send`・`transfer`・`files`・`download`・`unsaved`・`display` |
+| `interrupt(関数)` | 保存の後、終了の前に実行します |
+| `start()` | 更新の後の開き直しなら `true`。`keep`・`screen`・`tabs`・`interrupt` を呼ぶと、自動で始まります |
+
+- 名前と値の形は、旧版が保存したものを新版が読めるように保ちます。値は JSON にできるものにします。
+- 画面より長く持つ内容は、画面の部品ではなく、ストアで渡します。外した（返り値の関数を呼んだ）内容は保存しません。
+- 復元は起動の直後に呼びます。同じ内容を保存先から読み込むストアは、復元の中で読み込みを待ってから反映します。
+- 保存が失敗した内容と 3 秒で終わらない内容は、除いて終了します。
+- Linux で、入れた後・開き直す前の処理があるアプリは、`UpdateBackend` の `afterInstall` に書きます。
+- `checkDesktop` の返り値を作り替えるアプリは、`rid`・`download`・`install` も渡します。
 
 ## 開発
 
