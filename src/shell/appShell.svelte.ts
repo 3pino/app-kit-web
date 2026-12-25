@@ -1,6 +1,6 @@
 // What every app's App.svelte starts the same way: viewport and zoom, the context menu,
 // external links, the developer tools key, back (Alt+Left and Android's back button), cancelling a confirmation with back,
-// and closing the value lists of @3pino/ui-kit-web (Select, Picker) with back.
+// and closing the open list of @3pino/ui-kit-web's Select with back.
 // Call it while App.svelte initializes (it uses onMount and $effect). Where the apps differ, an option keeps each one's behavior.
 import { setBackLayer, type BackLayer } from '@3pino/ui-kit-web';
 import { onMount, untrack } from 'svelte';
@@ -47,8 +47,8 @@ export type AppShellOptions = {
    */
   confirmLayer?: { request: () => ShellConfirm | null; pushLayer: (close: () => void) => () => void };
   /**
-   * Puts an open value list (ui-kit-web's Select and Picker) on the app's layer stack, so back closes it.
-   * Left out: `confirmLayer.pushLayer`. With neither, back does not close the lists.
+   * Puts the open list of ui-kit-web's Select on the app's layer stack, so back closes it.
+   * Left out: `confirmLayer.pushLayer`. With neither, back does not close the list.
    */
   backLayer?: BackLayer;
 };
