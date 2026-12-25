@@ -1,6 +1,8 @@
 // What every app's App.svelte starts the same way: viewport and zoom, the context menu,
-// external links, the developer tools key, back (Alt+Left and Android's back button), and cancelling a confirmation with back.
+// external links, the developer tools key, back (Alt+Left and Android's back button), cancelling a confirmation with back,
+// and closing the value lists of @3pino/ui-kit-web (Select, Picker) with back.
 // Call it while App.svelte initializes (it uses onMount and $effect). Where the apps differ, an option keeps each one's behavior.
+import { setBackLayer, type BackLayer } from '@3pino/ui-kit-web';
 import { onMount, untrack } from 'svelte';
 import { isBackKey, startBackNav } from '../core/backNav';
 import { startContextMenuGuard } from '../core/contextMenu';
@@ -44,6 +46,11 @@ export type AppShellOptions = {
    * Left out: back does not touch confirmations.
    */
   confirmLayer?: { request: () => ShellConfirm | null; pushLayer: (close: () => void) => () => void };
+  /**
+   * Puts an open value list (ui-kit-web's Select and Picker) on the app's layer stack, so back closes it.
+   * Left out: `confirmLayer.pushLayer`. With neither, back does not close the lists.
+   */
+  backLayer?: BackLayer;
 };
 
 async function openWithOpener(href: string): Promise<void> {
@@ -70,7 +77,12 @@ export function startAppShell(opts: AppShellOptions): void {
   const devtools = opts.devtools ?? true;
   const openExternal = opts.openExternal ?? ((href: string) => void openWithOpener(href).catch(() => {}));
 
+  // Called on confirmLayer itself, so a pushLayer that is a class method keeps its `this`
+  const layers = opts.confirmLayer;
+  const backLayer: BackLayer | undefined = opts.backLayer ?? (layers && ((close) => layers.pushLayer(close)));
+
   onMount(() => {
+    const previousBackLayer = backLayer ? setBackLayer(backLayer) : null;
     // Keep the app as tall as the visible area (keyboard included); block pinch and Ctrl+wheel zoom.
     const stopViewport = startViewportSync();
     const stopZoom = startZoomGuard();
@@ -105,6 +117,7 @@ export function startAppShell(opts: AppShellOptions): void {
     window.addEventListener('keydown', onKey);
 
     return () => {
+      if (backLayer) setBackLayer(previousBackLayer);
       stopViewport();
       stopZoom();
       stopMenu();
