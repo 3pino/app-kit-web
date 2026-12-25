@@ -1,6 +1,7 @@
 <script lang="ts">
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import SegmentedButton from '@3pino/ui-kit-web/SegmentedButton.svelte';
+  import Select from '@3pino/ui-kit-web/Select.svelte';
   import Slider from '@3pino/ui-kit-web/Slider.svelte';
   import Toggle from '@3pino/ui-kit-web/Toggle.svelte';
   import type { SettingBinding, SettingControl } from './types';
@@ -39,11 +40,13 @@
           onchange={(v) => binding.set(v)}
         />
       {:else if c.type === 'select'}
-        <select class="input settings-field-select" aria-label={label} value={String(binding.get())} onchange={(e) => binding.set(e.currentTarget.value)}>
-          {#each c.options as o (o.value)}
-            <option value={o.value}>{o.label}</option>
-          {/each}
-        </select>
+        <Select
+          class="settings-field-select"
+          {label}
+          options={c.options.map((o) => ({ value: o.value, label: o.label }))}
+          value={String(binding.get())}
+          onchange={(v) => binding.set(v)}
+        />
       {:else}
         <Slider
           {label}
@@ -73,8 +76,8 @@
   :global(.settings-field-picker) {
     width: 100%;
   }
-  /* 選択（.input の幅いっぱいにせず、中身の幅に合わせる） */
-  .settings-field-select {
+  /* 選択（.select の幅いっぱいにせず、中身の幅に合わせる）。子の部品の要素なので :global で書き、行で範囲を絞る */
+  :global(.setting-row .settings-field-select) {
     width: auto;
     max-width: 260px;
   }

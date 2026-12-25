@@ -36,7 +36,7 @@ export const ui = new Ui('home');
 
 ## startAppShell（App.svelte の起動処理）
 
-App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I と F12。デスクトップの Tauri のみ。アプリの Rust 側に `open_devtools` コマンドが必要で、tauri-kit が提供する）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）。
+App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I と F12。デスクトップの Tauri のみ。アプリの Rust 側に `open_devtools` コマンドが必要で、tauri-kit が提供する）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）・ui-kit-web の値の一覧（`Select`・`Picker`）を戻る操作で閉じる（`backLayer` か `confirmLayer` を渡したとき）。
 
 ```ts
 startAppShell({
@@ -52,6 +52,7 @@ startAppShell({
 | --- | --- | --- |
 | `nav`・`depthKey` | 必須 | 戻る先（`depth()`・`back()`）と、WebView の履歴の state のキー |
 | `confirmLayer` | 無し | 渡すと、開いている確認を戻る操作で取り消す |
+| `backLayer` | `confirmLayer.pushLayer` | `(close) => remove`。開いている `Select`・`Picker` の一覧を、戻る操作で閉じる（ui-kit-web の `setBackLayer` に登録する。アプリは `setBackLayer` を呼ばない）。`TabUi` で `confirmLayer` を渡すアプリは指定不要。他は自分の関数を渡す（Disnans は `(close) => ui.addPluginBack(close)`、Fixplor は `(close) => host.shell.addPluginBack(close)`） |
 | `isMobile` | 無し | `backNav: 'mobile'` で使う |
 | `backNav` | `'android'` | `'mobile'` はモバイルの幅のときも（`isMobile()` を effect の中で読む。Android では常に有効。Disnans）、`'always'` はどこでも |
 | `backKey` | `'handled'` | Alt+← で戻れたときのみ既定の動作を止める。`'always'` は常に止める（Disnans）。`'none'` はこのキーをアプリに任せる（キーを設定で変えられる Fixplor） |

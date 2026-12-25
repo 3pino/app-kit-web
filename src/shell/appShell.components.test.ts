@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { setBackLayer } from '@3pino/ui-kit-web';
+import { openBackLayer } from '../../node_modules/@3pino/ui-kit-web/src/overlay';
 import AppShellHost from '../test-support/AppShellHost.svelte';
 import { TabUi } from './tabUi.svelte';
 
@@ -85,6 +87,41 @@ describe('startAppShell', () => {
     await expect(answer).resolves.toBe(false);
     flushSync();
     expect(ui.depth()).toBe(0);
+  });
+
+  describe('value lists (ui-kit-web)', () => {
+    it('back closes them through confirmLayer.pushLayer, until the app unmounts', async () => {
+      const ui = new TabUi<string>('home');
+      start(ui);
+      const close = vi.fn();
+      openBackLayer(close);
+      expect(ui.back()).toBe(true);
+      expect(close).toHaveBeenCalledOnce();
+      await unmount(instance!);
+      instance = undefined;
+      openBackLayer(close);
+      expect(ui.depth()).toBe(0);
+    });
+
+    it('backLayer is used instead when it is passed', () => {
+      const ui = new TabUi<string>('home');
+      const remove = vi.fn();
+      const backLayer = vi.fn(() => remove);
+      start(ui, { backLayer });
+      const close = () => {};
+      openBackLayer(close)();
+      expect(backLayer).toHaveBeenCalledWith(close);
+      expect(remove).toHaveBeenCalledOnce();
+      expect(ui.depth()).toBe(0);
+    });
+
+    it('registers nothing without a layer stack', () => {
+      setBackLayer(null);
+      const ui = new TabUi<string>('home');
+      start(ui, { confirmLayer: undefined });
+      openBackLayer(() => {});
+      expect(ui.depth()).toBe(0);
+    });
   });
 
   it('external links go to openExternal', () => {
