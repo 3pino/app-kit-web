@@ -38,19 +38,32 @@ const ACTIVE_KEY = Symbol.for('@3pino/app-kit-web:diag-capture-uninstall');
 /**
  * JSON parse errors quote the text being parsed (settings, user data). Masks that quote:
  * V8 `Unexpected token 'x', "…" is not valid JSON`, WebKit `JSON Parse error: Unexpected identifier "…"`.
+ * Run it before truncating: a cut message loses the part that identifies it. It has to stay linear
+ * because it sees whole console arguments.
  */
 function maskJsonSnippet(text: string): string {
-  return text
-    .replace(/(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)? is not valid JSON/g, '"…" is not valid JSON')
-    .replace(/(JSON Parse error: Unexpected identifier )"[\s\S]*"/g, '$1"…"');
+  let out = text;
+  const end = out.lastIndexOf('is not valid JSON');
+  if (end >= 0) {
+    const start = out.indexOf('"');
+    if (start >= 0 && start < end) out = `${out.slice(0, start)}"…" ${out.slice(end)}`;
+  }
+  // WebKit ends the message with the quoted input, so drop everything from the quote.
+  const webkit = /JSON Parse error: (?:Unexpected identifier|Unexpected string|Unrecognized token) ["']/.exec(out);
+  if (webkit) out = `${out.slice(0, webkit.index + webkit[0].length - 1)}"…"`;
+  return out;
 }
 
 function formatArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
   if (arg instanceof Error) {
-    // V8 repeats the message at the top of the stack; drop it so a multi-line one does not leak into the frames.
-    const frames = typeof arg.stack === 'string' ? arg.stack.replace(arg.message, '') : null;
-    const stack = frames !== null ? ` | ${frames.split('\n').slice(1, 4).join(' ')}` : '';
+    // Keep only lines ending in `line:column` (V8 `at …`, WebKit `fn@…`). V8 repeats the message above
+    // the frames, and it can be multi-line or differ from `message`.
+    const frames = (typeof arg.stack === 'string' ? arg.stack.replace(arg.message, '') : '')
+      .split('\n')
+      .filter((line) => /:\d+:\d+\)?\s*$/.test(line))
+      .slice(0, 3);
+    const stack = frames.length > 0 ? ` | ${maskJsonSnippet(frames.join(' '))}` : '';
     return `${arg.name}: ${maskJsonSnippet(arg.message)}${stack}`;
   }
   if (arg === null || arg === undefined) return String(arg);
@@ -63,7 +76,7 @@ function formatArg(arg: unknown): string {
 }
 
 function formatArgs(args: unknown[]): string {
-  return args.map(formatArg).join(' ').replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE_CHARS);
+  return maskJsonSnippet(args.map(formatArg).join(' ')).replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE_CHARS);
 }
 
 /**
