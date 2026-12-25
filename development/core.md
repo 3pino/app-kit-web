@@ -1,6 +1,6 @@
 # core（TypeScript の土台）
 
-最終更新: v0.19.0
+最終更新: v0.20.0
 
 `@3pino/app-kit-web/core/<名前>` で読む。画面の部品（Svelte）は持たない。まとめて読む `@3pino/app-kit-web/core` は、下の表のうち `dropFiles` 以外を出す（個別に読むほうが依存が小さい）。
 
