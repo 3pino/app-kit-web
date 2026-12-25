@@ -61,6 +61,18 @@
       "types": "./src/dev/*.ts",
       "default": "./src/dev/*.ts"
     },
+    "./diag": {
+      "types": "./src/diag/index.ts",
+      "default": "./src/diag/index.ts"
+    },
+    "./diag/*.svelte": {
+      "svelte": "./src/diag/*.svelte",
+      "default": "./src/diag/*.svelte"
+    },
+    "./diag/*": {
+      "types": "./src/diag/*.ts",
+      "default": "./src/diag/*.ts"
+    },
     "./testing/*": {
       "types": "./src/testing/*.ts",
       "default": "./src/testing/*.ts"
