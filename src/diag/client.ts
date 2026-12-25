@@ -15,11 +15,13 @@ import type {
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invokeNative<T>('diag', cmd, args);
 
 /**
- * Maximum report size eligible for one-tap clipboard copy (512 KiB UTF-8).
- * Above this threshold, the copy button is hidden to avoid silent truncation on Android
- * (~1 MB UTF-16 Binder/clipboard limit) while keeping preview and exported text identical.
+ * Default report size ceiling matching `diag_log::CLIPBOARD_SAFE_REPORT_BYTES` (384 KiB UTF-8,
+ * always <= 393,216 UTF-16 code units, within Android's ~1 MB UTF-16 clipboard limit with margin).
  */
-export const MAX_COPY_BYTES = 512 * 1024;
+export const MAX_COPY_BYTES = 384 * 1024;
+
+/** Client-side timeout for `diag_server_status` so a hung resolver never locks action buttons. */
+export const SERVER_STATUS_TIMEOUT_MS = 8_000;
 
 /** Default backend wired to `3pino/tauri-kit`'s `tauri-plugin-diag`. */
 export const diagBackend: DiagBackend = {

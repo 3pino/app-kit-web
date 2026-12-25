@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { MAX_COPY_BYTES } from './client';
+import { MAX_COPY_BYTES, SERVER_STATUS_TIMEOUT_MS } from './client';
 import DiagnosticsPage from './DiagnosticsPage.svelte';
 import DiagnosticsRow from './DiagnosticsRow.svelte';
 import type { DiagBackend, DiagReportPreview, DiagServerStatus } from './types';
@@ -97,8 +97,8 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith(sampleReport.text));
   });
 
-  it('hides server upload button when unsupported or offline and hides copy above limit', async () => {
-    const bigReport = { ...sampleReport, bytes: MAX_COPY_BYTES + 1 };
+  it('hides server upload button when unsupported or offline and keeps copy button visible', async () => {
+    const bigReport = { ...sampleReport, bytes: MAX_COPY_BYTES };
     const backend = makeBackend({
       build: vi.fn(async () => bigReport),
       serverStatus: vi.fn(async () => ({ configured: true, supported: false, offline: false })),
@@ -108,7 +108,28 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(button('保存')?.disabled).toBe(false));
     flushSync();
     expect(button('サーバーに送信')).toBeUndefined();
-    expect(button('コピー')).toBeUndefined();
+    expect(button('コピー')).toBeDefined();
+    expect(button('コピー')?.disabled).toBe(false);
+  });
+
+  it('enables export after serverStatus timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const backend = makeBackend({
+        serverStatus: vi.fn(() => new Promise<DiagServerStatus>(() => {})),
+      });
+      instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(button('保存')?.disabled).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(SERVER_STATUS_TIMEOUT_MS);
+      flushSync();
+      expect(button('保存')?.disabled).toBe(false);
+      expect(button('サーバーに送信')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('auto-refreshes when send returns report_expired', async () => {

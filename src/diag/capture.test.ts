@@ -69,9 +69,31 @@ describe('installDiagCapture', () => {
     }
 
     const flat = batches.flat();
+    const warnA = flat.filter((e) => e.message === 'warn A');
+    const warnB = flat.filter((e) => e.message === 'warn B');
     const summaries = flat.filter((e) => e.message.includes('suppressed '));
-    // Must not spam a suppression line on every 400ms tick.
+    // Sliding dedup keeps continuous alternating errors to their initial lines only.
+    expect(warnA).toHaveLength(1);
+    expect(warnB).toHaveLength(1);
     expect(summaries.length).toBeLessThanOrEqual(3);
+  });
+
+  it('suppresses the same error repeated every 2 seconds', () => {
+    console.error = () => {};
+    const batches: DiagLogEntry[][] = [];
+    const writeBatch = vi.fn(async (entries: DiagLogEntry[]) => {
+      batches.push(entries);
+    });
+
+    uninstall = installDiagCapture({ writeBatch, captureLifecycle: false });
+
+    for (let i = 0; i < 30; i++) {
+      console.error('network down');
+      vi.advanceTimersByTime(2_000);
+    }
+
+    const flat = batches.flat();
+    expect(flat.filter((e) => e.message === 'network down')).toHaveLength(1);
   });
 
   it('flushes immediately on errors, hidden visibility, freeze, and pagehide', () => {

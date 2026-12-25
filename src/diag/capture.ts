@@ -74,7 +74,7 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
   const captureErrors = opts.captureErrors ?? true;
   const captureLifecycle = opts.captureLifecycle ?? true;
   const flushMs = opts.flushMs ?? 400;
-  const dedupMs = opts.dedupMs ?? 2000;
+  const dedupMs = opts.dedupMs ?? 10_000;
   const recentKeys = Math.max(1, opts.recentKeys ?? 8);
   const maxPerWindow = opts.maxPerWindow ?? 40;
   const windowMs = opts.windowMs ?? 10_000;
@@ -185,7 +185,13 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
       while (recent.length > 0 && now - recent[0]!.at >= dedupMs) {
         recent.shift();
       }
-      if (recent.some((r) => r.key === key)) {
+      const existingIdx = recent.findIndex((r) => r.key === key);
+      if (existingIdx >= 0) {
+        // Refresh last-seen timestamp and move to back so continuous duplicates stay
+        // suppressed instead of emitting one body line every dedupMs.
+        const [entryRef] = recent.splice(existingIdx, 1);
+        entryRef!.at = now;
+        recent.push(entryRef!);
         suppressed++;
         if (immediate) flush(false);
         else scheduleFlush();

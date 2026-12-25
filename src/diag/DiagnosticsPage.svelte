@@ -12,7 +12,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { copyText } from '../core/clipboard';
   import { isAndroid } from '../core/platform';
-  import { diagBackend, formatBytes, MAX_COPY_BYTES, parseSendError, sendErrorText } from './client';
+  import { diagBackend, formatBytes, parseSendError, sendErrorText, SERVER_STATUS_TIMEOUT_MS } from './client';
   import type { DiagBackend, DiagContextEntry, DiagProgress, DiagReportPreview, DiagServerStatus } from './types';
 
   type NotifyFn = (text: string, kind?: 'info' | 'error', action?: { label: string; run: () => void }) => void;
@@ -48,18 +48,25 @@
   let confirmOpen = $state(false);
 
   const canSend = $derived(serverStatus.configured && serverStatus.supported && !serverStatus.offline);
-  const canCopy = $derived(preview !== null && preview.bytes <= MAX_COPY_BYTES);
   const busy = $derived(building || sending || exporting || clearing);
   const actionsDisabled = $derived(busy || statusLoading || preview === null);
 
   let sendLock = false;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let statusTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
 
   function stopPolling(): void {
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
+    }
+  }
+
+  function stopStatusTimer(): void {
+    if (statusTimer !== null) {
+      clearTimeout(statusTimer);
+      statusTimer = null;
     }
   }
 
@@ -75,17 +82,25 @@
     buildFailed = false;
     progress = { active: true, percent: null, label: '作成中' };
 
+    stopStatusTimer();
+    let statusSettled = false;
+    const finishStatus = (s: DiagServerStatus): void => {
+      if (statusSettled) return;
+      statusSettled = true;
+      stopStatusTimer();
+      if (!destroyed) {
+        serverStatus = s;
+        statusLoading = false;
+      }
+    };
+    statusTimer = setTimeout(() => {
+      finishStatus({ configured: false, supported: false, offline: false });
+    }, SERVER_STATUS_TIMEOUT_MS);
+
     void backend
       .serverStatus()
-      .then((s) => {
-        if (!destroyed) serverStatus = s;
-      })
-      .catch(() => {
-        if (!destroyed) serverStatus = { configured: false, supported: false, offline: false };
-      })
-      .finally(() => {
-        if (!destroyed) statusLoading = false;
-      });
+      .then((s) => finishStatus(s))
+      .catch(() => finishStatus({ configured: false, supported: false, offline: false }));
 
     stopPolling();
     pollTimer = setInterval(() => {
@@ -171,7 +186,7 @@
   }
 
   async function copyReport(): Promise<void> {
-    if (!preview || building || !canCopy) return;
+    if (!preview || building) return;
     // Copy the exact preview string synchronously within the click handler.
     const ok = await copyText(preview.text);
     if (!destroyed) {
@@ -205,6 +220,7 @@
     return () => {
       destroyed = true;
       stopPolling();
+      stopStatusTimer();
     };
   });
 </script>
@@ -253,16 +269,14 @@
           {android ? '共有' : '保存'}
         </Button>
       {/if}
-      {#if canCopy || preview === null}
-        <Button
-          class="diag-copy"
-          icon={Copy}
-          disabled={building || preview === null || !canCopy}
-          onclick={() => void copyReport()}
-        >
-          コピー
-        </Button>
-      {/if}
+      <Button
+        class="diag-copy"
+        icon={Copy}
+        disabled={building || preview === null}
+        onclick={() => void copyReport()}
+      >
+        コピー
+      </Button>
     </div>
 
     {#if building}

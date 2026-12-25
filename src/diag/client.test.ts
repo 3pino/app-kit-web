@@ -7,7 +7,7 @@ describe('diag client helpers', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(1843)).toBe('1.8 KB');
     expect(formatBytes(2 * 1024 * 1024)).toBe('2.00 MB');
-    expect(MAX_COPY_BYTES).toBe(512 * 1024);
+    expect(MAX_COPY_BYTES).toBe(384 * 1024);
   });
 
   it('parses and maps send errors to concise Japanese text', () => {
