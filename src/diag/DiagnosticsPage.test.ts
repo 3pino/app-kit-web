@@ -71,7 +71,7 @@ describe('DiagnosticsPage', () => {
     expect(document.querySelector('.diag-preview')!.textContent).toBe(sampleReport.text);
     button('サーバーに送信')!.click();
     await vi.waitFor(() => expect(backend.send).toHaveBeenCalledWith(7));
-    expect(notify).toHaveBeenCalledWith('送信しました #01JK8WTEST');
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('送信しました #01JK8WTEST'));
 
     button('コピー')!.click();
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith(sampleReport.text));
@@ -126,7 +126,7 @@ describe('DiagnosticsPage', () => {
 
     button('削除')!.click();
     await vi.waitFor(() => expect(backend.clear).toHaveBeenCalledTimes(1));
-    expect(notify).toHaveBeenCalledWith('削除しました');
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('削除しました'));
   });
 
   it('displays server error toast for 413/429/408/offline', async () => {
