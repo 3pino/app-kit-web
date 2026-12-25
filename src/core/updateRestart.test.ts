@@ -132,6 +132,45 @@ describe('createUpdateRestart', () => {
     expect(await answer).toEqual({ state: null, keep: { draft: 'old' } });
   });
 
+  it('a restore that never finishes leaves the other parts their time to save', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { host, ask } = fakeHost({ state: { folders: 'net' } });
+    const restart = createUpdateRestart(host);
+    vi.useFakeTimers();
+    restart.screen('folders', () => null, () => new Promise<void>(() => {}));
+    restart.keep('draft', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return 'unsent';
+    }, () => {});
+    restart.keep('hangs', () => new Promise<string>(() => {}), () => {});
+    await restart.start();
+    let answer: Saved | undefined;
+    void ask('save').then((saved) => (answer = saved));
+    // The plugin waits 5 seconds: 1 for the restores and 3 for the saves stay under it
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(answer).toEqual({ state: { folders: 'net' }, keep: { draft: 'unsent' } });
+  });
+
+  it('a part added again while its value is being restored is not restored twice', async () => {
+    const { host } = fakeHost({ keep: { unsent: ['one'] } });
+    const restart = createUpdateRestart(host);
+    const list: string[] = [];
+    let finish!: () => void;
+    const restore = vi.fn(async (value: string[]) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      list.push(...value);
+    });
+    await restart.start();
+    const remove = restart.keep<string[]>('unsent', () => list, restore);
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    remove();
+    restart.keep<string[]>('unsent', () => list, restore);
+    await Promise.resolve();
+    finish();
+    await vi.waitFor(() => expect(list).toEqual(['one']));
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
   it('keeps what a part failed to restore, unless it has something newer', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { host, ask } = fakeHost({ keep: { draft: 'old' } });

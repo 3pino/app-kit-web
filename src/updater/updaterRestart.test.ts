@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Shell } from '../shell/shell.svelte';
 import { TabUi } from '../shell/tabUi.svelte';
 import { Updater, type UpdateBackend, type UpdateConfirm } from './updater.svelte';
 import type { RestartPlugin, UpdateStatus } from './restartPlugin';
@@ -120,6 +121,18 @@ describe('Updater with tauri-plugin-update-restart', () => {
     expect(updater.state).toEqual(available);
   });
 
+  it('asks with the `confirm` of a Shell passed as is', async () => {
+    const shell = new Shell();
+    const { updater } = setup({ status: busy('a:1', '通話中') });
+    updater.confirm = shell.confirm;
+    await updater.check();
+    const installing = updater.install();
+    await vi.waitFor(() => expect(shell.confirmReq?.body).toBe('通話中'));
+    shell.confirmReq!.resolve(false);
+    await installing;
+    expect(updater.state).toEqual(available);
+  });
+
   it('does nothing when the user cancels', async () => {
     const { log, updater, install } = setup({ status: busy('a:1', '通話中'), confirm: async () => false });
     await install();
@@ -237,6 +250,45 @@ describe('Updater with tauri-plugin-update-restart', () => {
     await install();
     expect(confirm).not.toHaveBeenCalled();
     expect(updater.state).toEqual({ kind: 'installing' });
+  });
+
+  it.each([
+    ['windows', { update: { download: async () => Promise.reject(new Error('offline')) } }],
+    ['linux', { plugin: { downloadDeb: async () => Promise.reject(new Error('offline')) } }],
+  ] as const)('%s: a failed download saves and installs nothing', async (os, failing) => {
+    const { log, updater, install } = setup({ os, ...failing });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+  });
+
+  it('Linux: does not install when the second question is cancelled', async () => {
+    const { log, updater, install } = setup({
+      plugin: { installDeb: async () => ({ result: 'confirm', status: busy('a:5', '送信中') }) },
+      confirm: async () => false,
+    });
+    await install();
+    expect(log).toEqual(['status', 'download_deb 3', 'close_deb 7']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('Linux: shows the error when the app cannot save before restarting', async () => {
+    const { updater, install } = setup({
+      plugin: { restart: async () => Promise.reject('cannot save what must not be lost') },
+    });
+    await install();
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+  });
+
+  it.each([
+    ['windows', { prepare: async () => ({ result: 'busy' as const }) }],
+    ['linux', { restart: async () => ({ result: 'busy' as const }) }],
+  ] as const)('%s: the button comes back when the app is already quitting', async (os, plugin) => {
+    const { log, updater, confirm, install } = setup({ os, plugin });
+    await install();
+    expect(log).not.toContain('install');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(updater.state).toEqual(available);
   });
 
   it('asks before restarting when the plugin does', async () => {

@@ -45,8 +45,11 @@ export class Shell<A = unknown, I = unknown> {
     this.toasts = this.toasts.filter((t) => t.id !== id);
   }
 
-  /** 確認を出す。前の確認が開いたままなら、それは「取り消し」（false）で閉じてから、新しいのを出す（待ちが残らない） */
-  confirm(opts: Omit<ShellConfirm, 'resolve'>): Promise<boolean> {
+  /**
+   * Asks for confirmation. One that is still open is closed as cancelled (false) first, so that nobody waits forever.
+   * An arrow property, so that it can be passed as is
+   */
+  confirm = (opts: Omit<ShellConfirm, 'resolve'>): Promise<boolean> => {
     this.confirmReq?.resolve(false);
     return new Promise((resolve) => {
       this.confirmReq = {
@@ -57,7 +60,7 @@ export class Shell<A = unknown, I = unknown> {
         },
       };
     });
-  }
+  };
 
   /** 拡大表示を開く。gallery を渡すと、前後の画像に移れる（一覧は移るたびに取り直す）。渡さなければ 1 枚だけ */
   openLightbox(item: I, gallery: (() => I[]) | null = null): void {

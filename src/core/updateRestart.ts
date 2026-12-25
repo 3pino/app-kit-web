@@ -23,15 +23,16 @@ type Restore<T> = (value: T) => unknown;
 
 export type UpdateRestart = {
   /**
-   * Registers the hooks and restores what was saved, once (registering anything below calls it). True when this start
-   * brings the app back after an update
+   * Registers the hooks and restores what was saved, once (`keep`, `screen`, `tabs` and `interrupt` call it). True when
+   * this start brings the app back after an update
    */
   start(): Promise<boolean>;
   /** Whether a kind of work is in progress in this window */
   work(kind: WorkKind, active: boolean): void;
   /**
    * What must not be lost (drafts, unsent messages, unsaved edits): `save` returns it for as long as it is needed, or null.
-   * Kept until restored, however late the next start is. Returns the remover
+   * Carried across an update, however late the next start is; storing it after the restore is the app's job. Returns the
+   * remover
    */
   keep<T>(name: string, save: Save<T>, restore: Restore<T>): () => void;
   /** What is on screen (a sub-page, a panel): not restored more than 10 minutes later. Returns the remover */
@@ -42,9 +43,12 @@ export type UpdateRestart = {
   interrupt(run: () => unknown): () => void;
 };
 
-/** The plugin waits 5 seconds for a save: a part that takes longer is left out, not everything */
-const SAVE_LIMIT_MS = 4000;
+// The plugin waits 5 seconds for a save: restores still running get 1 of them, then the parts get 3 to save. A part
+// that takes longer is left out, not everything
+const RESTORE_LIMIT_MS = 1000;
+const SAVE_LIMIT_MS = 3000;
 const LATE = Symbol('late');
+const after = (ms: number) => new Promise<typeof LATE>((resolve) => setTimeout(() => resolve(LATE), ms));
 
 type Kind = 'state' | 'keep';
 type Part = { save: Save<unknown>; restore: Restore<unknown> };
@@ -54,7 +58,8 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
   const parts = { state: new Map<string, Part>(), keep: new Map<string, Part>() };
   // Restored values that no part has applied yet
   const pending = { state: new Map<string, unknown>(), keep: new Map<string, unknown>() };
-  const applying = new Map<Part, Promise<void>>();
+  // The restores in progress, by name: a part added again meanwhile is not restored twice
+  const applying = { state: new Map<string, Promise<void>>(), keep: new Map<string, Promise<void>>() };
   const interrupts = new Set<() => unknown>();
   let started: Promise<boolean> | undefined;
 
@@ -62,14 +67,14 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
 
   function apply(kind: Kind, name: string): void {
     const part = parts[kind].get(name);
-    if (!part || !pending[kind].has(name) || applying.has(part)) return;
+    if (!part || !pending[kind].has(name) || applying[kind].has(name)) return;
     const value = pending[kind].get(name);
     const run = Promise.resolve()
       .then(() => part.restore(value))
       .then(() => void pending[kind].delete(name))
       .catch((e) => warn(`cannot restore ${name}`, e))
-      .finally(() => applying.delete(part));
-    applying.set(part, run);
+      .finally(() => applying[kind].delete(name));
+    applying[kind].set(name, run);
   }
 
   async function register(): Promise<boolean> {
@@ -93,7 +98,7 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     const out: Record<string, unknown> = kind === 'keep' ? Object.fromEntries(pending.keep) : {};
     await Promise.all(
       [...parts[kind]].map(async ([name, part]) => {
-        if (applying.has(part)) {
+        if (applying[kind].has(name)) {
           // Being restored: what was restored stays
           if (pending[kind].has(name)) out[name] = pending[kind].get(name);
           return;
@@ -112,7 +117,6 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
   }
 
   async function answer({ id, phase }: HookRequest): Promise<void> {
-    // A save is answered after what was restored has been applied
     await started;
     try {
       if (phase === 'interrupt') {
@@ -126,11 +130,10 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
         await host.invoke('finish_hook', { id });
         return;
       }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<typeof LATE>((resolve) => (timer = setTimeout(() => resolve(LATE), SAVE_LIMIT_MS)));
-      await Promise.race([Promise.all(applying.values()), limit]);
+      // A save is answered after what was restored has been applied; a part still restoring then keeps what it got
+      await Promise.race([Promise.all([...applying.state.values(), ...applying.keep.values()]), after(RESTORE_LIMIT_MS)]);
+      const limit = after(SAVE_LIMIT_MS);
       const [state, keep] = await Promise.all([collect('state', limit), collect('keep', limit)]);
-      clearTimeout(timer);
       await host.invoke('finish_hook', { id, saved: { state, keep } });
     } catch (e) {
       // The plugin stopped waiting
