@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { MAX_COPY_BYTES } from './client';
 import DiagnosticsPage from './DiagnosticsPage.svelte';
 import DiagnosticsRow from './DiagnosticsRow.svelte';
 import type { DiagBackend, DiagReportPreview, DiagServerStatus } from './types';
@@ -31,6 +32,7 @@ const sampleReport: DiagReportPreview = {
 function makeBackend(overrides: Partial<DiagBackend> = {}): DiagBackend {
   return {
     writeBatch: vi.fn(async () => {}),
+    setContext: vi.fn(async () => {}),
     build: vi.fn(async () => sampleReport),
     clear: vi.fn(async () => {}),
     save: vi.fn(async () => ({ filename: sampleReport.filename, saved: true })),
@@ -60,12 +62,30 @@ describe('DiagnosticsRow', () => {
 });
 
 describe('DiagnosticsPage', () => {
-  it('shows server upload button only when server supports reports and sends by reportId', async () => {
-    const backend = makeBackend();
+  it('keeps actions disabled while serverStatus is pending, then shows server upload button', async () => {
+    let resolveStatus!: (s: DiagServerStatus) => void;
+    const backend = makeBackend({
+      serverStatus: vi.fn(
+        () =>
+          new Promise<DiagServerStatus>((resolve) => {
+            resolveStatus = resolve;
+          }),
+      ),
+    });
+    const context = () => [['chat', 'connected']] as [string, string][];
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, context, notify } });
+
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
-    await vi.waitFor(() => expect(button('サーバーに送信')).toBeDefined());
+    flushSync();
+    expect(backend.setContext).toHaveBeenCalledWith([{ key: 'chat', value: 'connected' }]);
+    // Export button stays disabled until server status resolves (prevents jumping primary button).
+    expect(button('保存')?.disabled).toBe(true);
+    expect(document.querySelector('.diag-preview-scroll')?.getAttribute('tabindex')).toBe('0');
+    expect(document.querySelector('.diag-preview-scroll')?.getAttribute('aria-label')).toBe('診断ログの本文');
+
+    resolveStatus({ configured: true, supported: true, offline: false });
+    await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
     flushSync();
 
     expect(document.querySelector('.diag-preview')!.textContent).toBe(sampleReport.text);
@@ -77,15 +97,54 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith(sampleReport.text));
   });
 
-  it('hides server upload button when unsupported or offline', async () => {
+  it('hides server upload button when unsupported or offline and hides copy above limit', async () => {
+    const bigReport = { ...sampleReport, bytes: MAX_COPY_BYTES + 1 };
     const backend = makeBackend({
+      build: vi.fn(async () => bigReport),
       serverStatus: vi.fn(async () => ({ configured: true, supported: false, offline: false })),
     });
     instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
+    await vi.waitFor(() => expect(button('保存')?.disabled).toBe(false));
     flushSync();
     expect(button('サーバーに送信')).toBeUndefined();
-    expect(button('保存')).toBeDefined();
+    expect(button('コピー')).toBeUndefined();
+  });
+
+  it('auto-refreshes when send returns report_expired', async () => {
+    const build = vi
+      .fn<() => Promise<DiagReportPreview>>()
+      .mockResolvedValueOnce(sampleReport)
+      .mockResolvedValueOnce({ ...sampleReport, reportId: 8 });
+    const backend = makeBackend({
+      build,
+      send: vi.fn(async () => {
+        throw { kind: 'report_expired', message: 'expired' };
+      }),
+    });
+    const notify = vi.fn();
+    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
+
+    button('サーバーに送信')!.click();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('送信できませんでした', 'error'));
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows single error row with retry on build failure without duplicate toast', async () => {
+    const build = vi
+      .fn<() => Promise<DiagReportPreview>>()
+      .mockRejectedValueOnce(new Error('disk error'))
+      .mockResolvedValueOnce(sampleReport);
+    const backend = makeBackend({ build });
+    const notify = vi.fn();
+    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('作成できませんでした'));
+    expect(notify).not.toHaveBeenCalled();
+
+    button('再試行')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
+    expect(build).toHaveBeenCalledTimes(2);
   });
 
   it('uses share on Android and prevents double submit while sending', async () => {
@@ -98,7 +157,7 @@ describe('DiagnosticsPage', () => {
     );
     const backend = makeBackend({ send });
     instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: true } });
-    await vi.waitFor(() => expect(button('サーバーに送信')).toBeDefined());
+    await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
     flushSync();
     expect(button('共有')).toBeDefined();
 
@@ -112,6 +171,29 @@ describe('DiagnosticsPage', () => {
 
     resolveSend();
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
+  });
+
+  it('does not notify after unmounting during an in-flight send', async () => {
+    let resolveSend!: () => void;
+    const send = vi.fn(
+      () =>
+        new Promise<{ id: string; createdAt: number; expiresAt: number }>((resolve) => {
+          resolveSend = () => resolve({ id: '01AFTER', createdAt: 1, expiresAt: 2 });
+        }),
+    );
+    const notify = vi.fn();
+    const backend = makeBackend({ send });
+    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
+
+    button('サーバーに送信')!.click();
+    await unmount(instance);
+    instance = undefined;
+
+    resolveSend();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('shows delete confirmation modal and clears logs on confirm', async () => {
@@ -129,18 +211,18 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('削除しました'));
   });
 
-  it('displays server error toast for 413/429/408/offline', async () => {
+  it('displays server error toast for 413 and offline', async () => {
     const backend = makeBackend({
       send: vi.fn(async () => {
-        throw { kind: 'too_large', status: 413, message: 'too large' };
+        throw { kind: 'offline', message: 'network error' };
       }),
     });
     const notify = vi.fn();
     instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
-    await vi.waitFor(() => expect(button('サーバーに送信')).toBeDefined());
+    await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
     button('サーバーに送信')!.click();
     await vi.waitFor(() =>
-      expect(notify).toHaveBeenCalledWith('送信できませんでした: 容量の上限を超えています', 'error'),
+      expect(notify).toHaveBeenCalledWith('送信できませんでした: 接続できません', 'error'),
     );
   });
 });

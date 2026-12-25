@@ -1,6 +1,7 @@
 import { invokeNative } from '../core/nativeInvoke';
 import type {
   DiagBackend,
+  DiagContextEntry,
   DiagLogEntry,
   DiagProgress,
   DiagReportPreview,
@@ -13,9 +14,17 @@ import type {
 
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invokeNative<T>('diag', cmd, args);
 
+/**
+ * Maximum report size eligible for one-tap clipboard copy (512 KiB UTF-8).
+ * Above this threshold, the copy button is hidden to avoid silent truncation on Android
+ * (~1 MB UTF-16 Binder/clipboard limit) while keeping preview and exported text identical.
+ */
+export const MAX_COPY_BYTES = 512 * 1024;
+
 /** Default backend wired to `3pino/tauri-kit`'s `tauri-plugin-diag`. */
 export const diagBackend: DiagBackend = {
   writeBatch: (entries: DiagLogEntry[]) => call<void>('diag_write_batch', { entries }),
+  setContext: (entries: DiagContextEntry[]) => call<void>('diag_set_context', { entries }),
   build: () => call<DiagReportPreview>('diag_build'),
   clear: () => call<void>('diag_clear'),
   save: (reportId: number) => call<DiagSaveResult>('diag_save', { reportId }),
@@ -72,8 +81,6 @@ export function sendErrorText(err: unknown): string {
       return '送信できませんでした: 認証できません';
     case 'in_flight':
       return '送信中';
-    case 'report_expired':
-      return '送信できませんでした: 再読み込みしてください';
     default:
       return '送信できませんでした';
   }

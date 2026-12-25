@@ -13,18 +13,22 @@ export type DiagCaptureOptions = {
   includeConsoleLog?: boolean;
   /** Capture `window` `error` and `unhandledrejection` events. */
   captureErrors?: boolean;
-  /** Capture page lifecycle and online/offline transitions. */
+  /** Capture page lifecycle (`visibilitychange`, `freeze`, `resume`, `pagehide`, `online`, `offline`). */
   captureLifecycle?: boolean;
   /** Optional filter or transformer applied before queueing an entry. Return `null` to drop it. */
   filter?: (entry: DiagLogEntry) => DiagLogEntry | null;
-  /** Delay before flushing queued entries to the native plugin. */
+  /** Delay before flushing non-urgent queued entries to the native plugin. */
   flushMs?: number;
   /** Suppress identical `(level, scope, message)` entries within this window. */
   dedupMs?: number;
-  /** Maximum entries kept per flush window. */
+  /** Number of distinct recent lines tracked for deduplication (prevents A/B error loops). */
+  recentKeys?: number;
+  /** Maximum entries kept per window. */
   maxPerWindow?: number;
   /** Window duration in ms for `maxPerWindow`. */
   windowMs?: number;
+  /** Backoff intervals in ms between suppression summary lines during sustained storms. */
+  summaryBackoffMs?: number[];
 };
 
 const MAX_MESSAGE_CHARS = 1800;
@@ -33,7 +37,10 @@ const ACTIVE_KEY = Symbol.for('@3pino/app-kit-web:diag-capture-uninstall');
 
 function formatArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
-  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  if (arg instanceof Error) {
+    const stack = typeof arg.stack === 'string' ? ` | ${arg.stack.split('\n').slice(1, 4).join(' ')}` : '';
+    return `${arg.name}: ${arg.message}${stack}`;
+  }
   if (arg === null || arg === undefined) return String(arg);
   if (typeof arg === 'number' || typeof arg === 'boolean' || typeof arg === 'bigint') return String(arg);
   try {
@@ -49,7 +56,8 @@ function formatArgs(args: unknown[]): string {
 
 /**
  * Installs WebView diagnostic log capture while preserving original `console` behavior
- * and guarding against recursive self-logging and error-storm flooding.
+ * and guarding against recursive self-logging, heavy JSON serialization during error storms,
+ * and lost logs before exit/backgrounding.
  *
  * Calling `installDiagCapture()` again cleanly replaces the previous installation.
  * Returns an `uninstall()` function.
@@ -67,34 +75,68 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
   const captureLifecycle = opts.captureLifecycle ?? true;
   const flushMs = opts.flushMs ?? 400;
   const dedupMs = opts.dedupMs ?? 2000;
+  const recentKeys = Math.max(1, opts.recentKeys ?? 8);
   const maxPerWindow = opts.maxPerWindow ?? 40;
   const windowMs = opts.windowMs ?? 10_000;
-  const writeBatch = opts.writeBatch ?? ((entries: DiagLogEntry[]) => (isTauri() ? diagBackend.writeBatch(entries) : Promise.resolve()));
+  const summaryBackoffMs =
+    opts.summaryBackoffMs && opts.summaryBackoffMs.length > 0 ? opts.summaryBackoffMs : [10_000, 60_000, 600_000];
+  const writeBatch =
+    opts.writeBatch ?? ((entries: DiagLogEntry[]) => (isTauri() ? diagBackend.writeBatch(entries) : Promise.resolve()));
 
   let uninstalled = false;
   let inCapture = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let queue: DiagLogEntry[] = [];
+  const queue: DiagLogEntry[] = [];
+  const recent: Array<{ key: string; at: number }> = [];
   let windowStart = Date.now();
   let windowCount = 0;
-  let lastKey = '';
-  let lastSeenAt = 0;
   let suppressed = 0;
+  let lastSummaryAt = 0;
+  let backoffStep = 0;
 
-  const flush = (): void => {
+  const currentBackoff = (): number => summaryBackoffMs[Math.min(backoffStep, summaryBackoffMs.length - 1)]!;
+
+  const takeDueSummary = (now: number, force: boolean): number => {
+    if (suppressed === 0) return 0;
+    if (!force && lastSummaryAt !== 0 && now - lastSummaryAt < currentBackoff()) {
+      return 0;
+    }
+    const count = suppressed;
+    suppressed = 0;
+    lastSummaryAt = now;
+    if (backoffStep + 1 < summaryBackoffMs.length) {
+      backoffStep++;
+    }
+    return count;
+  };
+
+  const resetWindowIfElapsed = (now: number): void => {
+    if (now - windowStart >= windowMs) {
+      windowStart = now;
+      windowCount = 0;
+      if (suppressed === 0 && lastSummaryAt !== 0 && now - lastSummaryAt >= currentBackoff()) {
+        backoffStep = 0;
+        lastSummaryAt = 0;
+      }
+    }
+  };
+
+  const flush = (forceSummary = false): void => {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
     }
-    if (queue.length === 0 && suppressed === 0) return;
+    const now = Date.now();
+    const summaryCount = takeDueSummary(now, forceSummary);
+    if (queue.length === 0 && summaryCount === 0) return;
+
     const batch: DiagLogEntry[] = [];
-    if (suppressed > 0) {
+    if (summaryCount > 0) {
       batch.push({
         level: 'warn',
         scope: 'ui',
-        message: `suppressed ${suppressed} repeated or excessive log lines`,
+        message: `suppressed ${summaryCount} repeated or excessive log lines`,
       });
-      suppressed = 0;
     }
     batch.push(...queue.splice(0, MAX_BATCH_SIZE));
     if (queue.length > 0) {
@@ -115,46 +157,62 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
 
   const scheduleFlush = (): void => {
     if (timer !== null || uninstalled) return;
-    timer = setTimeout(flush, flushMs);
+    timer = setTimeout(() => flush(false), flushMs);
+  };
+
+  const canAcceptWindow = (now: number): boolean => {
+    resetWindowIfElapsed(now);
+    if (windowCount >= maxPerWindow) {
+      suppressed++;
+      scheduleFlush();
+      return false;
+    }
+    return true;
   };
 
   const enqueue = (raw: DiagLogEntry, immediate = false): void => {
     if (uninstalled || inCapture) return;
     inCapture = true;
     try {
+      const now = Date.now();
+      resetWindowIfElapsed(now);
       const entry = opts.filter ? opts.filter(raw) : raw;
       if (!entry) return;
-      const now = Date.now();
-      if (now - windowStart >= windowMs) {
-        windowStart = now;
-        windowCount = 0;
-      }
+
       const message = entry.message.replace(/[\r\n]+/g, ' ').slice(0, MAX_MESSAGE_CHARS);
       const key = `${entry.level}|${entry.scope}|${message}`;
-      if (key === lastKey && now - lastSeenAt < dedupMs) {
+
+      while (recent.length > 0 && now - recent[0]!.at >= dedupMs) {
+        recent.shift();
+      }
+      if (recent.some((r) => r.key === key)) {
         suppressed++;
-        scheduleFlush();
+        if (immediate) flush(false);
+        else scheduleFlush();
         return;
       }
       if (windowCount >= maxPerWindow) {
         suppressed++;
-        scheduleFlush();
+        if (immediate) flush(false);
+        else scheduleFlush();
         return;
       }
-      if (suppressed > 0) {
+
+      const summaryCount = takeDueSummary(now, false);
+      if (summaryCount > 0) {
         queue.push({
           level: 'warn',
           scope: 'ui',
-          message: `suppressed ${suppressed} repeated or excessive log lines`,
+          message: `suppressed ${summaryCount} repeated or excessive log lines`,
         });
-        suppressed = 0;
       }
-      lastKey = key;
-      lastSeenAt = now;
+
+      recent.push({ key, at: now });
+      if (recent.length > recentKeys) recent.shift();
       windowCount++;
       queue.push({ level: entry.level, scope: entry.scope, message });
       if (queue.length >= MAX_BATCH_SIZE || immediate) {
-        flush();
+        flush(false);
       } else {
         scheduleFlush();
       }
@@ -181,9 +239,10 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
       if (typeof original !== 'function') continue;
       const wrapped = function (this: unknown, ...args: unknown[]) {
         const result = original.apply(this, args);
-        if (!inCapture) {
+        // Check window rate limit BEFORE expensive JSON.stringify of large objects.
+        if (!inCapture && canAcceptWindow(Date.now())) {
           const message = formatArgs(args);
-          if (message) enqueue({ level, scope: 'console', message });
+          if (message) enqueue({ level, scope: 'console', message }, level === 'error');
         }
         return result;
       };
@@ -196,22 +255,23 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
 
   if (captureErrors && typeof window !== 'undefined') {
     const onError = (event: ErrorEvent): void => {
-      const msg =
-        mode === 'allowlist'
-          ? `script-error line=${event.lineno || 0}`
-          : event.error instanceof Error
-            ? `${event.error.name}: ${event.error.message}`
-            : event.message || 'script-error';
-      enqueue({ level: 'error', scope: 'ui', message: msg });
+      let msg: string;
+      if (mode === 'allowlist') {
+        msg = `script-error line=${event.lineno || 0}`;
+      } else {
+        const loc = event.filename ? ` (${event.filename}:${event.lineno || 0}:${event.colno || 0})` : '';
+        const detail =
+          event.error instanceof Error ? formatArg(event.error) : event.message || 'script-error';
+        msg = `${detail}${loc}`;
+      }
+      enqueue({ level: 'error', scope: 'ui', message: msg }, true);
     };
     const onRejection = (event: PromiseRejectionEvent): void => {
       const msg =
         mode === 'allowlist'
           ? 'unhandled-rejection'
-          : event.reason instanceof Error
-            ? `unhandled rejection: ${event.reason.name}: ${event.reason.message}`
-            : `unhandled rejection: ${formatArg(event.reason)}`;
-      enqueue({ level: 'error', scope: 'ui', message: msg });
+          : `unhandled rejection: ${formatArg(event.reason)}`;
+      enqueue({ level: 'error', scope: 'ui', message: msg }, true);
     };
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);
@@ -224,14 +284,22 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
   if (captureLifecycle && typeof window !== 'undefined') {
     const onVisibility = (): void => {
       if (typeof document !== 'undefined') {
-        enqueue({ level: 'info', scope: 'lifecycle', message: `visibility=${document.visibilityState}` });
+        const hidden = document.visibilityState === 'hidden';
+        enqueue({ level: 'info', scope: 'lifecycle', message: `visibility=${document.visibilityState}` }, hidden);
       }
     };
-    const onPageHide = (): void => enqueue({ level: 'info', scope: 'lifecycle', message: 'pagehide' }, true);
+    const onFreeze = (): void => enqueue({ level: 'info', scope: 'lifecycle', message: 'freeze' }, true);
+    const onResume = (): void => enqueue({ level: 'info', scope: 'lifecycle', message: 'resume' });
+    const onPageHide = (event: PageTransitionEvent): void => {
+      enqueue({ level: 'info', scope: 'lifecycle', message: `pagehide persisted=${event.persisted}` }, true);
+      flush(true);
+    };
     const onOnline = (): void => enqueue({ level: 'info', scope: 'lifecycle', message: 'online' });
     const onOffline = (): void => enqueue({ level: 'warn', scope: 'lifecycle', message: 'offline' });
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
+      document.addEventListener('freeze', onFreeze);
+      document.addEventListener('resume', onResume);
     }
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('online', onOnline);
@@ -239,6 +307,8 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
     restorers.push(() => {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('freeze', onFreeze);
+        document.removeEventListener('resume', onResume);
       }
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('online', onOnline);
@@ -248,7 +318,7 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
 
   const uninstall = (): void => {
     if (uninstalled) return;
-    flush();
+    flush(true);
     uninstalled = true;
     for (const restore of restorers.splice(0)) {
       restore();

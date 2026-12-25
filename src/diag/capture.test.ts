@@ -24,7 +24,7 @@ describe('installDiagCapture', () => {
     vi.useRealTimers();
   });
 
-  it('preserves original console behavior and batches entries', async () => {
+  it('preserves original console behavior and batches non-urgent entries', async () => {
     const seen: unknown[][] = [];
     console.warn = (...args: unknown[]) => {
       seen.push(args);
@@ -44,8 +44,8 @@ describe('installDiagCapture', () => {
     expect(batches[0]).toEqual([{ level: 'warn', scope: 'console', message: 'hello 42' }]);
   });
 
-  it('deduplicates repeated entries and caps per window', async () => {
-    console.error = () => {};
+  it('deduplicates alternating errors and backs off suppression summaries', async () => {
+    console.warn = () => {};
     const batches: DiagLogEntry[][] = [];
     const writeBatch = vi.fn(async (entries: DiagLogEntry[]) => {
       batches.push(entries);
@@ -53,20 +53,78 @@ describe('installDiagCapture', () => {
 
     uninstall = installDiagCapture({
       writeBatch,
-      flushMs: 100,
+      flushMs: 400,
       dedupMs: 2000,
-      maxPerWindow: 2,
+      recentKeys: 4,
+      maxPerWindow: 20,
+      windowMs: 10_000,
+      summaryBackoffMs: [10_000, 60_000, 600_000],
+      captureLifecycle: false,
+    });
+
+    // Simulate alternating A/B warnings every 500ms for 60 seconds (120 calls).
+    for (let i = 0; i < 120; i++) {
+      console.warn(i % 2 === 0 ? 'warn A' : 'warn B');
+      vi.advanceTimersByTime(500);
+    }
+
+    const flat = batches.flat();
+    const summaries = flat.filter((e) => e.message.includes('suppressed '));
+    // Must not spam a suppression line on every 400ms tick.
+    expect(summaries.length).toBeLessThanOrEqual(3);
+  });
+
+  it('flushes immediately on errors, hidden visibility, freeze, and pagehide', () => {
+    const batches: DiagLogEntry[][] = [];
+    const writeBatch = vi.fn(async (entries: DiagLogEntry[]) => {
+      batches.push(entries);
+    });
+
+    uninstall = installDiagCapture({ writeBatch, flushMs: 5000, captureConsole: false });
+
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'boom', filename: 'app.js', lineno: 12, colno: 4 }),
+    );
+    expect(writeBatch).toHaveBeenCalledTimes(1);
+    expect(batches[0]![0]!.message).toContain('(app.js:12:4)');
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(writeBatch).toHaveBeenCalledTimes(2);
+    expect(batches[1]![0]!.message).toBe('visibility=hidden');
+
+    document.dispatchEvent(new Event('freeze'));
+    expect(writeBatch).toHaveBeenCalledTimes(3);
+    expect(batches[2]![0]!.message).toBe('freeze');
+
+    const pagehide = new Event('pagehide') as PageTransitionEvent;
+    Object.defineProperty(pagehide, 'persisted', { value: true });
+    window.dispatchEvent(pagehide);
+    expect(writeBatch).toHaveBeenCalledTimes(4);
+    expect(batches[3]![0]!.message).toBe('pagehide persisted=true');
+  });
+
+  it('skips expensive JSON.stringify when window limit is already reached', () => {
+    console.info = () => {};
+    const writeBatch = vi.fn(async () => {});
+    uninstall = installDiagCapture({
+      writeBatch,
+      flushMs: 1000,
+      maxPerWindow: 1,
       windowMs: 10_000,
       captureLifecycle: false,
     });
 
-    for (let i = 0; i < 5; i++) {
-      console.error('same failure');
-    }
-    vi.advanceTimersByTime(150);
-    const flat = batches.flat();
-    expect(flat.filter((e) => e.message === 'same failure')).toHaveLength(1);
-    expect(flat.some((e) => e.message.includes('suppressed 4'))).toBe(true);
+    let serialized = 0;
+    const expensive = {
+      toJSON() {
+        serialized++;
+        return { big: true };
+      },
+    };
+    console.info('first line');
+    console.info(expensive);
+    expect(serialized).toBe(0);
   });
 
   it('prevents infinite recursion when writer logs or throws', async () => {
@@ -80,7 +138,6 @@ describe('installDiagCapture', () => {
 
     uninstall = installDiagCapture({ writeBatch, flushMs: 50, captureLifecycle: false });
     console.error('initial');
-    vi.advanceTimersByTime(60);
     await Promise.resolve();
     await Promise.resolve();
 
@@ -93,8 +150,7 @@ describe('installDiagCapture', () => {
     const writeBatch = vi.fn(async (entries: DiagLogEntry[]) => {
       batches.push(entries);
     });
-    const origErr = vi.fn();
-    console.error = origErr;
+    console.error = vi.fn();
 
     uninstall = installDiagCapture({
       writeBatch,
@@ -105,7 +161,6 @@ describe('installDiagCapture', () => {
 
     console.error('/secret/user/path.txt');
     window.dispatchEvent(new ErrorEvent('error', { message: '/secret/file.txt', lineno: 17 }));
-    vi.advanceTimersByTime(100);
 
     const flat = batches.flat();
     expect(flat.some((e) => e.message.includes('/secret/'))).toBe(false);

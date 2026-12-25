@@ -6,6 +6,11 @@ export type DiagLogEntry = {
   message: string;
 };
 
+export type DiagContextEntry = {
+  key: string;
+  value: string;
+};
+
 export type DiagReportPreview = {
   reportId: number;
   filename: string;
@@ -65,6 +70,7 @@ export type DiagProgress = {
  */
 export interface DiagBackend {
   writeBatch(entries: DiagLogEntry[]): Promise<void>;
+  setContext(entries: DiagContextEntry[]): Promise<void>;
   build(): Promise<DiagReportPreview>;
   clear(): Promise<void>;
   save(reportId: number): Promise<DiagSaveResult>;

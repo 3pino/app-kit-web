@@ -1,7 +1,8 @@
 export { installDiagCapture, type DiagCaptureOptions } from './capture';
-export { diagBackend, formatBytes, parseSendError, sendErrorText } from './client';
+export { diagBackend, formatBytes, MAX_COPY_BYTES, parseSendError, sendErrorText } from './client';
 export type {
   DiagBackend,
+  DiagContextEntry,
   DiagLevel,
   DiagLogEntry,
   DiagProgress,
