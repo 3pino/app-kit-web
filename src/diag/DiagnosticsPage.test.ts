@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { setBackLayer } from '@3pino/ui-kit-web';
 import { MAX_COPY_BYTES, SERVER_STATUS_TIMEOUT_MS } from './client';
 import DiagnosticsPage from './DiagnosticsPage.svelte';
 import DiagnosticsRow from './DiagnosticsRow.svelte';
@@ -230,6 +231,34 @@ describe('DiagnosticsPage', () => {
     button('削除')!.click();
     await vi.waitFor(() => expect(backend.clear).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('削除しました'));
+  });
+
+  it('closes only the delete confirmation on back', async () => {
+    const layers: Array<() => void> = [];
+    const previous = setBackLayer((close) => {
+      layers.push(close);
+      return () => layers.splice(layers.indexOf(close), 1);
+    });
+    try {
+      const backend = makeBackend();
+      const onback = vi.fn();
+      instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, onback } });
+      await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
+      expect(layers).toHaveLength(0);
+
+      button('診断ログを削除')!.click();
+      flushSync();
+      expect(layers).toHaveLength(1);
+
+      layers[0]!();
+      flushSync();
+      expect(document.body.textContent).not.toContain('診断ログを削除しますか？');
+      expect(layers).toHaveLength(0);
+      expect(onback).not.toHaveBeenCalled();
+      expect(backend.clear).not.toHaveBeenCalled();
+    } finally {
+      setBackLayer(previous);
+    }
   });
 
   it('displays server error toast for 413 and offline', async () => {

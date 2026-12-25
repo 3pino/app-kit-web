@@ -35,11 +35,23 @@ const MAX_MESSAGE_CHARS = 1800;
 const MAX_BATCH_SIZE = 64;
 const ACTIVE_KEY = Symbol.for('@3pino/app-kit-web:diag-capture-uninstall');
 
+/**
+ * JSON parse errors quote the text being parsed (settings, user data). Masks that quote:
+ * V8 `Unexpected token 'x', "…" is not valid JSON`, WebKit `JSON Parse error: Unexpected identifier "…"`.
+ */
+function maskJsonSnippet(text: string): string {
+  return text
+    .replace(/(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)? is not valid JSON/g, '"…" is not valid JSON')
+    .replace(/(JSON Parse error: Unexpected identifier )"[\s\S]*"/g, '$1"…"');
+}
+
 function formatArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
   if (arg instanceof Error) {
-    const stack = typeof arg.stack === 'string' ? ` | ${arg.stack.split('\n').slice(1, 4).join(' ')}` : '';
-    return `${arg.name}: ${arg.message}${stack}`;
+    // V8 repeats the message at the top of the stack; drop it so a multi-line one does not leak into the frames.
+    const frames = typeof arg.stack === 'string' ? arg.stack.replace(arg.message, '') : null;
+    const stack = frames !== null ? ` | ${frames.split('\n').slice(1, 4).join(' ')}` : '';
+    return `${arg.name}: ${maskJsonSnippet(arg.message)}${stack}`;
   }
   if (arg === null || arg === undefined) return String(arg);
   if (typeof arg === 'number' || typeof arg === 'boolean' || typeof arg === 'bigint') return String(arg);
@@ -179,7 +191,7 @@ export function installDiagCapture(opts: DiagCaptureOptions = {}): () => void {
       const entry = opts.filter ? opts.filter(raw) : raw;
       if (!entry) return;
 
-      const message = entry.message.replace(/[\r\n]+/g, ' ').slice(0, MAX_MESSAGE_CHARS);
+      const message = maskJsonSnippet(entry.message).replace(/[\r\n]+/g, ' ').slice(0, MAX_MESSAGE_CHARS);
       const key = `${entry.level}|${entry.scope}|${message}`;
 
       while (recent.length > 0 && now - recent[0]!.at >= dedupMs) {

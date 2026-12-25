@@ -167,6 +167,27 @@ describe('installDiagCapture', () => {
     expect(origErrSpy).toHaveBeenCalledWith('initial');
   });
 
+  it('masks the text quoted by JSON parse errors', () => {
+    const batches: DiagLogEntry[][] = [];
+    console.error = vi.fn();
+    uninstall = installDiagCapture({
+      writeBatch: async (entries) => {
+        batches.push(entries);
+      },
+      captureLifecycle: false,
+    });
+
+    const error = new SyntaxError('Unexpected token \'x\', "x\nsecret-rule" is not valid JSON');
+    error.stack = `SyntaxError: ${error.message}\n    at parse (app.js:1:2)`;
+    console.error(error);
+    console.error(String(new SyntaxError('JSON Parse error: Unexpected identifier "secretName"')));
+
+    const messages = batches.flat().map((e) => e.message);
+    expect(messages.join(' ')).not.toContain('secret');
+    expect(messages[0]).toContain('is not valid JSON');
+    expect(messages[0]).toContain('at parse (app.js:1:2)');
+  });
+
   it('supports allowlist mode without recording error text', async () => {
     const batches: DiagLogEntry[][] = [];
     const writeBatch = vi.fn(async (entries: DiagLogEntry[]) => {
