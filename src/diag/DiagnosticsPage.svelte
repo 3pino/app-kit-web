@@ -9,6 +9,7 @@
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Page from '@3pino/ui-kit-web/Page.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
+  import { openBackLayer } from '@3pino/ui-kit-web/overlay.ts';
   import { onMount, type Snippet } from 'svelte';
   import { copyText } from '../core/clipboard';
   import { isAndroid } from '../core/platform';
@@ -194,6 +195,12 @@
       else notify?.('コピーできませんでした', 'error');
     }
   }
+
+  // While the delete confirmation is open, "back" closes only the confirmation.
+  $effect(() => {
+    if (!confirmOpen) return;
+    return openBackLayer(() => (confirmOpen = false));
+  });
 
   async function clearLogs(): Promise<void> {
     confirmOpen = false;
