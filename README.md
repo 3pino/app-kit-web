@@ -1,6 +1,6 @@
 # @3pino/app-kit-web
 
-最終更新: v0.20.1
+最終更新: v0.20.2
 
 3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。使っているアプリと、他の共通パッケージとの分担は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md)。
 
@@ -19,7 +19,7 @@ Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`�
 
 ソースのまま配ります（ビルド済みの JS は出しません）。取り込む側の Vite が、TypeScript と Svelte を変換します。
 
-- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.20.1"` のようにタグで固定する。
+- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.20.2"` のようにタグで固定する。
 - 依存（peer）: `@3pino/design-system`（見た目）・`@3pino/ui-kit-web`（部品と gesture）・`@lucide/svelte`・`svelte` ^5.57。`@tauri-apps/api` と `@tauri-apps/plugin-*`（`fs`・`opener`・`process`・`updater`）は、使う機能があるときのみ（任意）。
 - 取り込むときは、アプリの `vite.config.ts` の `optimizeDeps.exclude` に入れる（事前バンドルは JS のみを想定するため）。
 - 試験の vitest で `vi.mock` を効かせるなら、`server.deps.inline` に入れる。
