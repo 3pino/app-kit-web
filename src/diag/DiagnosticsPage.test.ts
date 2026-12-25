@@ -63,7 +63,7 @@ describe('DiagnosticsRow', () => {
 });
 
 describe('DiagnosticsPage', () => {
-  it('allows saving while serverStatus is pending, and keeps a hidden slot for the upload button', async () => {
+  it('allows saving while serverStatus is pending, and adds the upload button after the others', async () => {
     let resolveStatus!: (s: DiagServerStatus) => void;
     const backend = makeBackend({
       serverStatus: vi.fn(
@@ -80,11 +80,11 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
     flushSync();
     expect(backend.setContext).toHaveBeenCalledWith([{ key: 'chat', value: 'connected' }]);
-    // Saving does not wait for the server. The upload button holds its place, hidden and disabled,
-    // so that it cannot appear under a pointer aimed at another button.
+    // Saving does not wait for the server.
     expect(button('保存')?.disabled).toBe(false);
-    expect(button('サーバーに送信')?.disabled).toBe(true);
-    expect(button('サーバーに送信')?.closest('.diag-send-slot.pending')).not.toBeNull();
+    expect(button('サーバーに送信')).toBeUndefined();
+    const row = () => [...document.querySelector('.diag-actions')!.children];
+    const before = row();
     button('保存')!.click();
     await vi.waitFor(() => expect(backend.save).toHaveBeenCalledWith(7));
     expect(document.querySelector('.diag-preview-scroll')?.getAttribute('tabindex')).toBe('0');
@@ -95,7 +95,9 @@ describe('DiagnosticsPage', () => {
     flushSync();
 
     expect(document.querySelector('.diag-preview')!.textContent).toBe(sampleReport.text);
-    expect(button('サーバーに送信')?.closest('.diag-send-slot.pending')).toBeNull();
+    // The buttons already there keep their places: the upload button is appended at the end.
+    expect(row().slice(0, before.length)).toEqual(before);
+    expect(row().at(-1)).toBe(button('サーバーに送信'));
     button('サーバーに送信')!.click();
     await vi.waitFor(() => expect(backend.send).toHaveBeenCalledWith(7));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('送信しました #01JK8WTEST'));
@@ -118,7 +120,7 @@ describe('DiagnosticsPage', () => {
     expect(button('コピー')?.disabled).toBe(false);
   });
 
-  it('drops the upload slot after serverStatus timeout', async () => {
+  it('keeps save enabled and no upload button after serverStatus timeout', async () => {
     vi.useFakeTimers();
     try {
       const backend = makeBackend({
@@ -128,7 +130,7 @@ describe('DiagnosticsPage', () => {
       await vi.advanceTimersByTimeAsync(0);
       flushSync();
       expect(button('保存')?.disabled).toBe(false);
-      expect(button('サーバーに送信')?.disabled).toBe(true);
+      expect(button('サーバーに送信')).toBeUndefined();
 
       await vi.advanceTimersByTimeAsync(SERVER_STATUS_TIMEOUT_MS);
       flushSync();

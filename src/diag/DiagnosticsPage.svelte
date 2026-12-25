@@ -249,21 +249,6 @@
 
   <div class="diag-content">
     <div class="diag-actions">
-      {#if canSend || statusLoading}
-        <!-- The slot is kept (hidden) until the status is known, so that the send button never appears under
-             a pointer that was about to press another button. -->
-        <span class="diag-send-slot" class:pending={!canSend}>
-          <Button
-            class="diag-send"
-            variant="primary"
-            icon={Send}
-            disabled={sendDisabled}
-            onclick={() => void sendReport()}
-          >
-            {sending ? '送信中' : 'サーバーに送信'}
-          </Button>
-        </span>
-      {/if}
       <Button
         class="diag-export"
         variant={canSend || statusLoading ? 'default' : 'primary'}
@@ -281,6 +266,18 @@
       >
         コピー
       </Button>
+      <!-- Last in the row: the other buttons stay where they are when the server's status arrives. -->
+      {#if canSend}
+        <Button
+          class="diag-send"
+          variant="primary"
+          icon={Send}
+          disabled={sendDisabled}
+          onclick={() => void sendReport()}
+        >
+          {sending ? '送信中' : 'サーバーに送信'}
+        </Button>
+      {/if}
     </div>
 
     {#if building}
@@ -359,12 +356,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
-  }
-  .diag-send-slot {
-    display: flex;
-  }
-  .diag-send-slot.pending {
-    visibility: hidden;
   }
   .diag-progress {
     display: flex;
