@@ -73,6 +73,14 @@
       "types": "./src/diag/*.ts",
       "default": "./src/diag/*.ts"
     },
+    "./pinohub": {
+      "types": "./src/pinohub/index.ts",
+      "default": "./src/pinohub/index.ts"
+    },
+    "./pinohub/*.svelte": {
+      "svelte": "./src/pinohub/*.svelte",
+      "default": "./src/pinohub/*.svelte"
+    },
     "./testing/*": {
       "types": "./src/testing/*.ts",
       "default": "./src/testing/*.ts"
