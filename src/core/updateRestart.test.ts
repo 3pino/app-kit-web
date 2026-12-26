@@ -283,14 +283,18 @@ describe('createUpdateRestart', () => {
       const { restart, show, handed } = app();
       let draft: string | null = 'hi';
       const quit = vi.fn(() => 'waits for the sends');
-      restart.screen('page', () => 'two', () => {});
+      const closing = vi.fn(() => 'stops the copies');
+      restart.screen('page', () => 'two', () => {}, () => 'two');
+      restart.screen('window', closing, () => {});
       restart.keep('draft', quit, () => {}, () => draft);
       await restart.start();
       expect(handed()).toEqual([]);
       show(false);
       await settle();
       expect(handed()).toEqual([{ state: { page: 'two' }, keep: { draft: 'hi' } }]);
+      // What was not made for the background is not called there
       expect(quit).not.toHaveBeenCalled();
+      expect(closing).not.toHaveBeenCalled();
 
       // A change: the old one is withdrawn first. With nothing to keep, that is said too
       draft = null;
@@ -345,10 +349,10 @@ describe('createUpdateRestart', () => {
     it('includes what was restored and no part has taken yet', async () => {
       const { restart, show, handed } = app({ keep: { draft: 'hi' } });
       show(false);
-      restart.screen('page', () => 'two', () => {});
+      restart.tabs({ tab: 'list' });
       await restart.start();
       await settle();
-      expect(handed().at(-1)).toEqual({ state: { page: 'two' }, keep: { draft: 'hi' } });
+      expect(handed().at(-1)).toEqual({ state: { tab: 'list' }, keep: { draft: 'hi' } });
     });
   });
 

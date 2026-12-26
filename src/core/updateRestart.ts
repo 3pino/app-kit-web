@@ -42,11 +42,14 @@ export type UpdateRestart = {
    * that throws or takes more than 3 seconds keeps the app from quitting. Returns the remover.
    *
    * `background` returns the same while the app is in the background, to be saved if it cannot answer then: it must not
-   * wait for anything or change what the user sees. Without it (on any part), the app has to answer for itself
+   * wait for anything or change anything. While a `keep` has none, the app has to answer for itself
    */
   keep<T>(name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void;
-  /** What is on screen (a sub-page, a panel): not restored more than 10 minutes later. Returns the remover */
-  screen<T>(name: string, save: Save<T>, restore: Restore<T>): () => void;
+  /**
+   * What is on screen (a sub-page, a panel): not restored more than 10 minutes later. `background` is as for `keep`;
+   * without it, the part is left out when the app cannot answer. Returns the remover
+   */
+  screen<T>(name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void;
   /** The current tab of a `TabUi`, as screen state */
   tabs<T extends string>(ui: { tab: T }): () => void;
   /** Runs after saving, before the app quits (ends a call). Returns the remover */
@@ -176,7 +179,9 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
           if (pending[kind].has(name)) out[name] = pending[kind].get(name);
           return;
         }
-        const save = (inBackground && part.background) || part.save;
+        // `save` may wait or change things, so only what was made for the background is called there
+        const save = inBackground ? part.background : part.save;
+        if (!save) return;
         try {
           const value = await Promise.race([save(), limit]);
           if (value === LATE) throw new DOMException('did not finish in time', 'TimeoutError');
@@ -252,10 +257,11 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
       host.invoke('set_work', { kind, active }).catch((e) => warn(`cannot set the work ${kind}`, e));
     },
     keep: (name, save, restore, background) => add('keep', name, save, restore, background),
-    screen: (name, save, restore) => add('state', name, save, restore),
+    screen: (name, save, restore, background) => add('state', name, save, restore, background),
     changed: retake,
     tabs<T extends string>(ui: { tab: T }) {
-      return add<T>('state', 'tab', () => ui.tab, (tab) => (ui.tab = tab));
+      const tab = () => ui.tab;
+      return add<T>('state', 'tab', tab, (value) => (ui.tab = value), tab);
     },
     interrupt(run) {
       interrupts.add(run);
