@@ -1,6 +1,6 @@
 {
   "name": "@3pino/app-kit-web",
-  "version": "0.20.3",
+  "version": "0.21.0",
   "description": "3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・ネイティブ呼び出し・トースト・確認・拡大表示・戻る操作など、アプリに依らない部分",
   "license": "MIT",
   "type": "module",
@@ -120,7 +120,7 @@
     }
   },
   "devDependencies": {
-    "@3pino/design-system": "github:3pino/design-system#v0.10.0",
+    "@3pino/design-system": "github:3pino/design-system#v0.10.1",
     "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.6.0",
     "@lucide/svelte": "^1.74.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
