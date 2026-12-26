@@ -1,6 +1,6 @@
 # shell（画面の土台の状態と部品）
 
-最終更新: v0.21.0
+最終更新: v0.22.0
 
 `@3pino/app-kit-web/shell` と `@3pino/app-kit-web/shell/Toasts.svelte`・`@3pino/app-kit-web/shell/ConfirmDialog.svelte`。
 

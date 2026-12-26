@@ -43,6 +43,13 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** The app could not be saved (`prepare`, `restart`): installing by hand would lose what it holds */
+class NotSaved extends Error {}
+
+function notSaved(e: unknown): never {
+  throw new NotSaved(errorMessage(e));
+}
+
 /** Asks the user; `confirm` of the app's `TabUi` or `Shell` */
 export type UpdateConfirm = (opts: { title: string; body: string; okLabel: string }) => Promise<boolean>;
 
@@ -93,7 +100,9 @@ export class Updater {
   }
 
   async install(): Promise<void> {
-    if (!this.supported || this.busy || (this.state.kind !== 'available' && this.state.kind !== 'permission')) return;
+    const { state } = this;
+    const offered = state.kind === 'available' || state.kind === 'permission' || (state.kind === 'error' && state.unsaved);
+    if (!this.supported || this.busy || !offered) return;
     this.busy = true;
     try {
       // 通知後に次の版が出ていることがある。古い URL や Update を使わず、
@@ -101,7 +110,8 @@ export class Updater {
       await this.refresh(true);
       await this.apply?.();
     } catch (e) {
-      this.state = { kind: 'error', message: errorMessage(e) };
+      const message = errorMessage(e);
+      this.state = e instanceof NotSaved ? { kind: 'error', message, unsaved: true } : { kind: 'error', message };
     } finally {
       this.apply = null;
       this.busy = false;
@@ -204,7 +214,7 @@ export class Updater {
     }
     await this.runAfterInstall();
     for (;;) {
-      const outcome = await plugin.restart(mark);
+      const outcome = await plugin.restart(mark).catch(notSaved);
       // 'deferred': work started during the install, and the app restarts by itself once it ends
       if (outcome.result === 'restarting' || outcome.result === 'deferred') return;
       const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
@@ -220,7 +230,7 @@ export class Updater {
    */
   private async prepareConfirmed(plugin: RestartPlugin, mark: string): Promise<string | null> {
     for (;;) {
-      const outcome = await plugin.prepare(mark);
+      const outcome = await plugin.prepare(mark).catch(notSaved);
       if (outcome.result === 'ready') return mark;
       const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
       if (next === null) return null;
