@@ -247,8 +247,113 @@ describe('createUpdateRestart', () => {
     // What could be saved is sent too, for a plugin without `keepFailed`
     expect(await answer).toEqual({ state: null, keep: { draft: 'kept' } });
     const sent = calls.at(-1)![1]!;
-    expect((sent.keepFailed as string).split(', ').sort()).toEqual(['hangs', 'throws', 'unsendable']);
+    // With the kind of each error, and not its message, which can quote what the user wrote
+    expect((sent.keepFailed as string).split(', ').sort()).toEqual(['hangs: TimeoutError', 'throws: Error', 'unsendable: TypeError']);
     expect(warn).toHaveBeenCalledTimes(3);
+  });
+
+  it('says that it got a request before it answers it', async () => {
+    const { host, calls, ask } = fakeHost();
+    const restart = createUpdateRestart(host);
+    restart.keep('draft', () => new Promise<string>(() => {}), () => {});
+    await restart.start();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    void ask('save');
+    expect(calls.at(-1)).toEqual(['ack_hook', { id: 1 }]);
+    await vi.advanceTimersByTimeAsync(4000);
+  });
+
+  describe('in the background', () => {
+    function app(saved: Saved = {}) {
+      let hidden = false;
+      let listener = () => {};
+      const fake = fakeHost(saved, { hidden: () => hidden, watch: (f) => void (listener = f) });
+      const show = (visible: boolean) => {
+        hidden = !visible;
+        listener();
+      };
+      /** What was handed to the plugin, in order (null: withdrawn) */
+      const handed = () => fake.calls.filter(([command]) => command === 'set_snapshot').map(([, args]) => args!.saved);
+      return { ...fake, show, handed, restart: createUpdateRestart(fake.host) };
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('hands over what the parts hold, and withdraws it in front', async () => {
+      const { restart, show, handed } = app();
+      let draft: string | null = 'hi';
+      const quit = vi.fn(() => 'waits for the sends');
+      const closing = vi.fn(() => 'stops the copies');
+      restart.screen('page', () => 'two', () => {}, () => 'two');
+      restart.screen('window', closing, () => {});
+      restart.keep('draft', quit, () => {}, () => draft);
+      await restart.start();
+      expect(handed()).toEqual([]);
+      show(false);
+      await settle();
+      expect(handed()).toEqual([{ state: { page: 'two' }, keep: { draft: 'hi' } }]);
+      // What was not made for the background is not called there
+      expect(quit).not.toHaveBeenCalled();
+      expect(closing).not.toHaveBeenCalled();
+
+      // A change: the old one is withdrawn first. With nothing to keep, that is said too
+      draft = null;
+      restart.changed();
+      expect(handed().at(-1)).toBeNull();
+      await settle();
+      expect(handed().at(-1)).toEqual({ state: { page: 'two' }, keep: null });
+
+      show(true);
+      expect(handed().at(-1)).toBeNull();
+      restart.changed();
+      await settle();
+      expect(handed()).toHaveLength(4);
+    });
+
+    it('hands over nothing while a part cannot be saved there', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { restart, show, handed } = app();
+      restart.keep('draft', () => 'hi', () => {}, () => 'hi');
+      const remove = restart.keep('files', () => 'file', () => {});
+      await restart.start();
+      show(false);
+      await settle();
+      expect(handed()).toEqual([]);
+
+      remove();
+      await settle();
+      expect(handed()).toEqual([{ state: null, keep: { draft: 'hi' } }]);
+
+      restart.keep('broken', () => 'x', () => {}, () => {
+        throw new Error('not yet');
+      });
+      await settle();
+      expect(handed().at(-1)).toBeNull();
+    });
+
+    it('does not hand over what a change has overtaken', async () => {
+      const { restart, show, handed } = app();
+      const finish: ((value: string) => void)[] = [];
+      restart.keep('draft', () => null, () => {}, () => new Promise<string>((resolve) => finish.push(resolve)));
+      await restart.start();
+      show(false);
+      restart.changed();
+      finish[0]('old');
+      await settle();
+      expect(handed()).toEqual([]);
+      finish[1]('new');
+      await settle();
+      expect(handed()).toEqual([{ state: null, keep: { draft: 'new' } }]);
+    });
+
+    it('includes what was restored and no part has taken yet', async () => {
+      const { restart, show, handed } = app({ keep: { draft: 'hi' } });
+      show(false);
+      restart.tabs({ tab: 'list' });
+      await restart.start();
+      await settle();
+      expect(handed().at(-1)).toEqual({ state: { tab: 'list' }, keep: { draft: 'hi' } });
+    });
   });
 
   it('leaves out screen state that could not be saved, and the app quits', async () => {
