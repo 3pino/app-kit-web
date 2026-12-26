@@ -239,7 +239,7 @@ export function causeView(server: PinohubServer, android: boolean = isAndroid())
   if (server.serverPeer === 'unknown' && server.tailnet === 'running') {
     return {
       title: '接続先が見つかりません',
-      detail: 'Pinohub のアカウントとサーバーを確認してください',
+      detail: 'アカウントとサーバーを確認してください',
       path: device('見つからない'),
       action: OPEN,
     };
