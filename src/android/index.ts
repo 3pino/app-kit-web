@@ -11,7 +11,7 @@ export type ShizukuState = 'not_installed' | 'not_running' | 'too_old' | 'no_per
 /**
  * 設定の名前。`battery`・`notifications`・`secure_settings`・`usage_access`・`overlay`・`all_files`・
  * `permission:<権限>`・`accessibility:<クラス>`・`notification_listener:<クラス>`・`device_admin:<クラス>`
- * （クラスは完全な名前）。決まりは tauri-kit の README の「shizuku の使い方」
+ * （クラスは完全な名前）。仕様は tauri-kit の README の「shizuku の使い方」
  */
 export type SettingId = string;
 
@@ -41,7 +41,7 @@ const call = <T>(cmd: string, args?: Record<string, unknown>) => invokeNative<T>
 
 export const shizuku = {
   status: () => call<{ state: ShizukuState; manager: string | null }>('status'),
-  /** Shizuku の許可の画面を出して、答えを待つ */
+  /** Shizuku の許可の画面を出して、回答を待つ */
   request: () => call<{ state: ShizukuState; manager: string | null }>('request'),
   openManager: async () => (await call<{ opened: boolean }>('open_manager')).opened,
   check: (items: SettingId[]) => call<ChecksResult>('check', { items }),

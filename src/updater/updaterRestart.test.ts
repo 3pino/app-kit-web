@@ -11,7 +11,7 @@ const idle: UpdateStatus = { work: [], mark: 'a:0' };
 const busy = (mark: string, ...labels: string[]): UpdateStatus => ({ work: labels.map((label) => ({ kind: label, label })), mark });
 
 type Options = {
-  os?: 'windows' | 'linux';
+  os?: 'windows' | 'linux' | 'android';
   status?: UpdateStatus | null;
   plugin?: Partial<RestartPlugin>;
   update?: Partial<DesktopUpdate>;
@@ -23,7 +23,7 @@ function setup(options: Options = {}) {
   const log: string[] = [];
   const status = options.status === undefined ? idle : options.status;
   const plugin: RestartPlugin = {
-    os: () => options.os ?? 'linux',
+    os: () => (options.os === 'windows' ? 'windows' : 'linux'),
     status: async () => (log.push('status'), status),
     prepare: async (mark) => (log.push(`prepare ${mark}`), { result: 'ready' }),
     abort: async () => void log.push('abort'),
@@ -50,14 +50,14 @@ function setup(options: Options = {}) {
     ...options.update,
   };
   const backend: UpdateBackend = {
-    kind: () => 'desktop',
+    kind: () => (options.os === 'android' ? 'android' : 'desktop'),
     version: async () => '1.0.0',
     checkDesktop: async () => update,
     relaunch: async () => void log.push('relaunch'),
-    fetchLatestAndroid: async () => ({ tag_name: 'v1.1.0', body: null, assets: [] }),
+    fetchLatestAndroid: async () => ({ tag_name: 'v1.1.0', body: 'notes', assets: [{ name: 'app-arm64.apk', browser_download_url: 'u' }] }),
     canInstallAndroid: async () => true,
-    openInstallSettings: async () => {},
-    downloadAndInstallAndroid: async () => {},
+    openInstallSettings: async () => void log.push('settings'),
+    downloadAndInstallAndroid: async () => void log.push('download_and_install'),
     openReleasePage: async () => {},
     restartPlugin: plugin,
     ...options.backend,
@@ -326,5 +326,130 @@ describe('Updater with tauri-plugin-update-restart', () => {
     await first;
     expect(log).toEqual(['status']);
     expect(updater.state).toEqual(available);
+  });
+});
+
+// Downloading and installing are one command of apk-updater, and the install replaces the app while it runs
+describe('Updater with tauri-plugin-update-restart on Android', () => {
+  const android = (options: Options = {}) => setup({ os: 'android', ...options });
+  const installing = { kind: 'installing' };
+
+  it('works as before for an app without the plugin', async () => {
+    const { log, updater, confirm, install } = android({ status: null });
+    await install();
+    expect(log).toEqual(['status', 'download_and_install']);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('saves, downloads and installs, then saves again, without asking when there is no work', async () => {
+    const { log, updater, confirm, install } = android();
+    await install();
+    expect(log).toEqual(['status', 'prepare a:0', 'download_and_install', 'prepare a:0']);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('asks before saving while work is in progress', async () => {
+    const { log, confirm, install } = android({ status: busy('a:2', '通話中', '送信中') });
+    await install();
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中・送信中', okLabel: '更新' });
+    expect(log).toEqual(['status', 'confirm', 'prepare a:2', 'download_and_install', 'prepare a:2']);
+  });
+
+  it('does nothing when the user cancels', async () => {
+    const { log, updater, install } = android({ status: busy('a:1', '通話中'), confirm: async () => false });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('asks again about work that started while saving, and saves that before downloading', async () => {
+    const prepare = vi
+      .fn<RestartPlugin['prepare']>()
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '送信中') })
+      .mockResolvedValue({ result: 'ready' });
+    const { log, confirm, install } = android({ plugin: { prepare } });
+    await install();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(prepare.mock.calls).toEqual([['a:0'], ['a:5'], ['a:5']]);
+    expect(log).toEqual(['status', 'confirm', 'download_and_install']);
+  });
+
+  it.each([
+    ['the second question is cancelled', { result: 'confirm' as const, status: busy('a:5', '送信中') }],
+    ['the app is already saving for Pinohub', { result: 'busy' as const }],
+  ])('downloads nothing when %s', async (_, outcome) => {
+    const { log, updater, install } = android({ plugin: { prepare: async () => outcome }, confirm: async () => false });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('downloads nothing when the app cannot save', async () => {
+    const { log, updater, install } = android({
+      plugin: { prepare: async () => Promise.reject('cannot save what must not be lost') },
+    });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+  });
+
+  it('a failed download saves no more, and the next press goes through again', async () => {
+    const download = vi.fn<UpdateBackend['downloadAndInstallAndroid']>().mockRejectedValueOnce('offline').mockResolvedValue();
+    const { log, updater, install } = android({ backend: { downloadAndInstallAndroid: download } });
+    await install();
+    expect(log).toEqual(['status', 'prepare a:0']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+    await install();
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('neither asks about nor interrupts work that started during the download', async () => {
+    const prepare = vi
+      .fn<RestartPlugin['prepare']>()
+      .mockResolvedValueOnce({ result: 'ready' })
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '通話中') });
+    const { updater, confirm, install } = android({ plugin: { prepare } });
+    await install();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(prepare.mock.calls).toEqual([['a:0'], ['a:0']]);
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('a failure to save again is not an error of the update', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const prepare = vi.fn<RestartPlugin['prepare']>().mockResolvedValueOnce({ result: 'ready' }).mockRejectedValue('disk full');
+    const { updater, install } = android({ plugin: { prepare } });
+    await install();
+    expect(updater.state).toEqual(installing);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('update restart: cannot save again:', 'disk full'));
+    warn.mockRestore();
+  });
+
+  // A cancel on the installer's screen, or Pinohub taking a while: the app cannot tell
+  it('the button comes back when nothing replaced the app, also while saving again does not return', async () => {
+    vi.useFakeTimers();
+    const prepare = vi
+      .fn<RestartPlugin['prepare']>()
+      .mockResolvedValueOnce({ result: 'ready' })
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ result: 'ready' });
+    const { log, updater, install } = android({ plugin: { prepare } });
+    await install();
+    expect(updater.state).toEqual(installing);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(updater.state).toEqual(available);
+    await updater.install();
+    expect(log).toEqual(['status', 'download_and_install', 'status', 'download_and_install']);
+    vi.useRealTimers();
+  });
+
+  it('does not ask the plugin without the permission to install', async () => {
+    const { log, updater, install } = android({ backend: { canInstallAndroid: async () => false } });
+    await install();
+    expect(log).toEqual(['settings']);
+    expect(updater.state).toEqual({ kind: 'permission' });
   });
 });

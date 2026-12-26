@@ -1,6 +1,6 @@
 <script lang="ts" generics="A">
   // 通知の並び（土台）。どの通知を出すか・消すかは呼び出し側が決める（shell の Shell.toasts と dismiss）。
-  // 送り主のアイコンなど、アプリ固有の見た目は avatar の snippet で受ける（無ければ出さない）。
+  // 送信者のアイコンなど、アプリ固有の見た目は avatar の snippet で受ける（無ければ出さない）。
   import X from '@lucide/svelte/icons/x';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import type { Snippet } from 'svelte';

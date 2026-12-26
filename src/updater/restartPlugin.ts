@@ -1,5 +1,5 @@
 // The commands of tauri-plugin-update-restart (3pino/tauri-kit) that the app's update button uses. Registering work
-// and saving and restoring are in core/updateRestart.
+// and saving and restoring are in core/updateRestart. Android has `status` and `prepare` only.
 import { invokeNative } from '../core/nativeInvoke';
 import { osName } from '../core/platform';
 import type { DesktopDownloadEvent } from './types';
@@ -20,7 +20,7 @@ export type RestartPlugin = {
   os(): 'windows' | 'linux';
   /** null: the app does not have the plugin */
   status(): Promise<UpdateStatus | null>;
-  /** Saves and interrupts, before the installer quits the app */
+  /** Saves and interrupts, before the installer quits the app (Android: before the install replaces it) */
   prepare(confirmed: string): Promise<PrepareOutcome>;
   /** The installer did not start after `prepare`: saves again and restarts */
   abort(): Promise<void>;

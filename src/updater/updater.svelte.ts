@@ -14,7 +14,7 @@ export type UpdateBackend = {
   checkDesktop(): Promise<DesktopUpdate | null>;
   /** デスクトップ: 更新のあと、アプリを起動し直す */
   relaunch(): Promise<void>;
-  /** Desktop: tauri-plugin-update-restart. Left out, or an app without the plugin: install and relaunch without saving */
+  /** tauri-plugin-update-restart. Left out, or an app without the plugin: install (and relaunch) without saving */
   restartPlugin?: RestartPlugin;
   /**
    * Desktop: runs once the new version is installed, before the app starts again (Linux; on Windows the installer quits
@@ -162,15 +162,9 @@ export class Updater {
   private async installOnWindows(plugin: RestartPlugin, mark: string, update: DesktopUpdate, available: UpdateState): Promise<void> {
     if (!update.download || !update.install) throw new Error('the update cannot be downloaded and installed separately');
     await update.download(this.startDownload());
-    for (;;) {
-      const outcome = await plugin.prepare(mark);
-      if (outcome.result === 'ready') break;
-      const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
-      if (next === null) {
-        this.state = available;
-        return;
-      }
-      mark = next;
+    if ((await this.prepareConfirmed(plugin, mark)) === null) {
+      this.state = available;
+      return;
     }
     this.state = { kind: 'installing' };
     try {
@@ -211,6 +205,20 @@ export class Updater {
       mark = next;
     }
     this.state = available;
+  }
+
+  /**
+   * `prepare`, asking again about work that started since `mark`. The mark of what was saved; null when the user cancels
+   * or the app is already saving for another update
+   */
+  private async prepareConfirmed(plugin: RestartPlugin, mark: string): Promise<string | null> {
+    for (;;) {
+      const outcome = await plugin.prepare(mark);
+      if (outcome.result === 'ready') return mark;
+      const next = outcome.result === 'confirm' ? await this.confirmWork(outcome.status) : null;
+      if (next === null) return null;
+      mark = next;
+    }
   }
 
   /** The mark that confirms the work in `status`, asked about only when there is work; null when the user cancels */
@@ -256,24 +264,54 @@ export class Updater {
       apks.find((a) => /universal/i.test(a.name)) ?? apks.find((a) => /arm64|aarch64/i.test(a.name)) ?? apks[0];
     if (!apk) throw new Error(`v${latest} に APK がありません`);
 
-    this.state = { kind: 'available', version: latest, notes: rel.body };
+    const available: UpdateState = { kind: 'available', version: latest, notes: rel.body };
+    this.state = available;
     if (!prepareInstall) return;
-    const notes = rel.body;
     this.apply = async () => {
       if (!(await this.backend.canInstallAndroid())) {
         this.state = { kind: 'permission' };
         await this.backend.openInstallSettings();
         return;
       }
-      this.state = { kind: 'downloading', downloaded: 0, total: null };
-      await this.backend.downloadAndInstallAndroid(apk.browser_download_url, (p) => {
-        if (this.state.kind === 'downloading') this.state = { kind: 'downloading', ...p };
-      });
-      this.state = { kind: 'installing' };
-      // インストールを中断されたときにもう一度押せるようにする
-      setTimeout(() => {
-        if (this.state.kind === 'installing') this.state = { kind: 'available', version: latest, notes };
-      }, 4000);
+      await this.installOnAndroid(apk.browser_download_url, available);
     };
+  }
+
+  /**
+   * With the plugin, save and interrupt first: if that fails, nothing is downloaded or installed. Downloading and
+   * installing are one command and the app goes on running meanwhile, so save once more when it returns: the install
+   * has not replaced the app yet (the system installer waits for the user, Pinohub has just started installing)
+   */
+  private async installOnAndroid(url: string, available: UpdateState): Promise<void> {
+    const plugin = this.backend.restartPlugin;
+    const status = plugin ? await plugin.status() : null;
+    // The work that may be interrupted; stays null for an app without the plugin
+    let mark: string | null = null;
+    if (status) {
+      mark = await this.confirmWork(status);
+      if (mark === null) return;
+    }
+    this.state = { kind: 'downloading', downloaded: 0, total: null };
+    if (plugin && mark !== null) {
+      mark = await this.prepareConfirmed(plugin, mark);
+      if (mark === null) {
+        this.state = available;
+        return;
+      }
+    }
+    await this.backend.downloadAndInstallAndroid(url, (p) => {
+      if (this.state.kind === 'downloading') this.state = { kind: 'downloading', ...p };
+    });
+    this.state = { kind: 'installing' };
+    if (plugin && mark !== null) {
+      // Work started during the download answers 'confirm': the install can no longer be held back and nothing is
+      // interrupted unasked, so what the first `prepare` saved stays, as it does when this fails. Not awaited, so that
+      // the button comes back as fast as without the plugin
+      void plugin.prepare(mark).catch((e) => console.warn('update restart: cannot save again:', e));
+    }
+    // The app cannot tell that the install was cancelled: bring the button back
+    setTimeout(() => {
+      if (this.state.kind === 'installing') this.state = available;
+    }, 4000);
   }
 }

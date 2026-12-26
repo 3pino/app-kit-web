@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 確認のダイアログ（土台）。開いている要求（shell の Shell.confirmReq）を受け取り、答えを resolve で返す
+  // 確認のダイアログ（土台）。開いている要求（shell の Shell.confirmReq）を受け取り、回答を resolve で返す
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import type { ShellConfirm } from './shell.svelte';
