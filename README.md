@@ -35,7 +35,7 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' });
 
 ## 更新のときの終了と復元
 
-[tauri-kit の `tauri-plugin-update-restart`](https://github.com/3pino/tauri-kit#tauri-plugin-update-restart-の使い方) を入れた Windows・Linux のアプリは、更新のボタンを押すと、保存して終了し、新しい版で元の状態に戻ります。通話などの途中のときのみ、確認を求めます。プラグインの無いアプリと Android は、保存も確認もせずに入れます。
+[tauri-kit の `tauri-plugin-update-restart`](https://github.com/3pino/tauri-kit#tauri-plugin-update-restart-の使い方) を入れたアプリは、更新のボタンを押すと、保存してから更新し、新しい版で元の状態に戻ります。通話などの途中のときのみ、確認を求めます。プラグインの無いアプリは、保存も確認もせずに入れます。
 
 1. アプリに、プラグインと権限 `update-restart:default` を足します。
 2. `Updater` に、確認の関数を渡します。無いと、作業の途中の更新はエラーになります。
@@ -72,6 +72,12 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' });
 - 保存が失敗した内容と 3 秒で終わらない内容は、除いて終了します。
 - Linux で、入れた後・開き直す前の処理があるアプリは、`UpdateBackend` の `afterInstall` に書きます。
 - `checkDesktop` の返り値を作り替えるアプリは、`rid`・`download`・`install` も渡します。
+
+Android は、アプリを終了せず、保存して中断してから、`apk-updater` で入れ替えます。入れ替わった後のアプリの起動は、このパッケージでは行いません。
+
+- ダウンロードとインストールは 1 つのコマンドなので、その前と後の 2 回保存します。ダウンロードの間に始まった作業は確認せず、入れ替わるときに終了します。その作業が残っていると、2 回目の保存は行いません。
+- アプリは動作し続けるので、`interrupt` は作業のみを終えて、使える状態のままにします（中断した送信は、画面でも未送信にします）。2 回呼ばれるので、作業が無いときは何もしないようにします。
+- 常駐の再開（`MY_PACKAGE_REPLACED`）は、アプリが行います。
 
 ## 開発
 
