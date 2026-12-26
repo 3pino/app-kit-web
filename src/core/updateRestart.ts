@@ -23,16 +23,16 @@ type Restore<T> = (value: T) => unknown;
 
 export type UpdateRestart = {
   /**
-   * Registers the hooks and restores what was saved, once (`keep`, `screen`, `tabs` and `interrupt` call it). True when
-   * this start brings the app back after an update
+   * Registers the hooks and restores what was saved, once (`keep`, `screen`, `tabs` and `interrupt` register them too).
+   * Waits for the restores of the parts added so far. True when this start brings the app back after an update
    */
   start(): Promise<boolean>;
   /** Whether a kind of work is in progress in this window */
   work(kind: WorkKind, active: boolean): void;
   /**
    * What must not be lost (drafts, unsent messages, unsaved edits): `save` returns it for as long as it is needed, or null.
-   * Carried across an update, however late the next start is; storing it after the restore is the app's job. Returns the
-   * remover
+   * Carried across an update, however late the next start is; storing it after the restore is the app's job. A `save`
+   * that throws or takes more than 3 seconds keeps the app from quitting. Returns the remover
    */
   keep<T>(name: string, save: Save<T>, restore: Restore<T>): () => void;
   /** What is on screen (a sub-page, a panel): not restored more than 10 minutes later. Returns the remover */
@@ -43,8 +43,8 @@ export type UpdateRestart = {
   interrupt(run: () => unknown): () => void;
 };
 
-// The plugin waits 5 seconds for a save: restores still running get 1 of them, then the parts get 3 to save. A part
-// that takes longer is left out, not everything
+// The plugin waits 5 seconds for a save: restores still running get 1 of them, then the parts get 3 to save. Screen
+// state that takes longer is left out; what must not be lost and takes longer keeps the app from quitting
 const RESTORE_LIMIT_MS = 1000;
 const SAVE_LIMIT_MS = 3000;
 const LATE = Symbol('late');
@@ -61,9 +61,19 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
   // The restores in progress, by name: a part added again meanwhile is not restored twice
   const applying = { state: new Map<string, Promise<void>>(), keep: new Map<string, Promise<void>>() };
   const interrupts = new Set<() => unknown>();
-  let started: Promise<boolean> | undefined;
+  let registered: Promise<boolean> | undefined;
+  // What the plugin was last told: whether this window holds what must not be lost
+  let holding = false;
 
   const warn = (what: string, e: unknown) => console.warn(`update restart: ${what}`, e);
+
+  /** While it does, the plugin does not let the app quit without this window's answer */
+  function tellHolding(): void {
+    const holds = parts.keep.size > 0 || pending.keep.size > 0;
+    if (holds === holding || !host.available()) return;
+    holding = holds;
+    host.invoke('set_keep', { active: holds }).catch((e) => warn('cannot tell what must be kept', e));
+  }
 
   function apply(kind: Kind, name: string): void {
     const part = parts[kind].get(name);
@@ -71,7 +81,10 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     const value = pending[kind].get(name);
     const run = Promise.resolve()
       .then(() => part.restore(value))
-      .then(() => void pending[kind].delete(name))
+      .then(() => {
+        pending[kind].delete(name);
+        tellHolding();
+      })
       .catch((e) => warn(`cannot restore ${name}`, e))
       .finally(() => applying[kind].delete(name));
     applying[kind].set(name, run);
@@ -86,6 +99,7 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
         for (const [name, value] of Object.entries(saved[kind] ?? {})) pending[kind].set(name, value);
         for (const name of parts[kind].keys()) apply(kind, name);
       }
+      tellHolding();
       return saved.restored;
     } catch (e) {
       warn('not available', e);
@@ -93,9 +107,11 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     }
   }
 
-  async function collect(kind: Kind, limit: Promise<typeof LATE>): Promise<Record<string, unknown> | null> {
+  /** What the parts save, and the names of those that could not */
+  async function collect(kind: Kind, limit: Promise<typeof LATE>) {
     // What must not be lost is saved again until a part has restored it; screen state is only what the parts show
     const out: Record<string, unknown> = kind === 'keep' ? Object.fromEntries(pending.keep) : {};
+    const failed: string[] = [];
     await Promise.all(
       [...parts[kind]].map(async ([name, part]) => {
         if (applying[kind].has(name)) {
@@ -110,14 +126,15 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
           if (value !== null && value !== undefined) out[name] = JSON.parse(JSON.stringify(value));
         } catch (e) {
           warn(`cannot save ${name}`, e);
+          failed.push(name);
         }
       }),
     );
-    return Object.keys(out).length > 0 ? out : null;
+    return { values: Object.keys(out).length > 0 ? out : null, failed };
   }
 
   async function answer({ id, phase }: HookRequest): Promise<void> {
-    await started;
+    await registered;
     try {
       if (phase === 'interrupt') {
         await Promise.all([...interrupts].map(async (run) => {
@@ -134,24 +151,34 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
       await Promise.race([Promise.all([...applying.state.values(), ...applying.keep.values()]), after(RESTORE_LIMIT_MS)]);
       const limit = after(SAVE_LIMIT_MS);
       const [state, keep] = await Promise.all([collect('state', limit), collect('keep', limit)]);
-      await host.invoke('finish_hook', { id, saved: { state, keep } });
+      const saved = { state: state.values, keep: keep.values };
+      // With `keepFailed` the app does not quit. A plugin without it takes what was saved
+      const keepFailed = keep.failed.join(', ');
+      await host.invoke('finish_hook', keepFailed ? { id, saved, keepFailed } : { id, saved });
     } catch (e) {
       // The plugin stopped waiting
       warn('cannot answer', e);
     }
   }
 
-  function start(): Promise<boolean> {
-    return (started ??= register());
+  const registerOnce = () => (registered ??= register());
+
+  async function start(): Promise<boolean> {
+    const restored = await registerOnce();
+    await Promise.all([...applying.state.values(), ...applying.keep.values()]);
+    return restored;
   }
 
   function add<T>(kind: Kind, name: string, save: Save<T>, restore: Restore<T>): () => void {
     const part = { save, restore: restore as Restore<unknown> };
     parts[kind].set(name, part);
+    tellHolding();
     apply(kind, name);
-    void start();
+    void registerOnce();
     return () => {
-      if (parts[kind].get(name) === part) parts[kind].delete(name);
+      if (parts[kind].get(name) !== part) return;
+      parts[kind].delete(name);
+      tellHolding();
     };
   }
 
@@ -168,7 +195,7 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     },
     interrupt(run) {
       interrupts.add(run);
-      void start();
+      void registerOnce();
       return () => void interrupts.delete(run);
     },
   };

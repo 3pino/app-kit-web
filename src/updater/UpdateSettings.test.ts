@@ -84,6 +84,14 @@ describe('UpdateSettings（バージョンの行とアップデート）', () =>
     expect(openReleasePage).toHaveBeenCalledOnce();
   });
 
+  it('offers the update again, not the release page, when the app could not save', () => {
+    const { install } = setup({ state: { kind: 'error', message: '入力中の内容を保存できません', unsaved: true } });
+    expect(text()).toContain('エラー: 入力中の内容を保存できません');
+    expect(text()).not.toContain('リリースページ');
+    button('アップデート')!.click();
+    expect(install).toHaveBeenCalledOnce();
+  });
+
   it('「最新です」は、手で確認したときだけ知らせる（裏の確認では知らせない）', () => {
     const notify = vi.fn();
     const { updater, check } = setup({ notify });

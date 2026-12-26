@@ -82,12 +82,14 @@
       <StatusLine kind="muted" busy>アップデートしています…</StatusLine>
     {:else if st.kind === 'error'}
       <StatusLine kind="error">エラー: {st.message}</StatusLine>
-      <p class="update-note">うまくいかないときは、リリースページから直接ダウンロードできます。</p>
+      {#if !st.unsaved}
+        <p class="update-note">うまくいかないときは、リリースページから直接ダウンロードできます。</p>
+      {/if}
     {/if}
 
     {#if st.kind === 'available' || st.kind === 'permission' || st.kind === 'error'}
       <div class="update-actions">
-        {#if st.kind === 'available'}
+        {#if st.kind === 'available' || (st.kind === 'error' && st.unsaved)}
           <Button class="update-install" variant="primary" onclick={() => updater.install()}><Download size={15} />アップデート</Button>
         {:else if st.kind === 'permission'}
           <Button class="update-install" variant="primary" onclick={() => updater.install()}>続ける</Button>

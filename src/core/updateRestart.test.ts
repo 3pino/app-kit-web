@@ -47,8 +47,53 @@ describe('createUpdateRestart', () => {
     restart.keep('draft', () => 'b', () => {});
     restart.interrupt(() => {});
     expect(await restart.start()).toBe(true);
-    expect(commands()).toEqual(['set_hooks']);
-    expect(calls[0][1]).toEqual({ save: true, interrupt: true, onRequest: 'channel' });
+    expect(commands().filter((command) => command !== 'set_keep')).toEqual(['set_hooks']);
+    expect(calls.find(([command]) => command === 'set_hooks')![1]).toEqual({ save: true, interrupt: true, onRequest: 'channel' });
+  });
+
+  it('tells the plugin while the window holds what must not be lost', async () => {
+    const { host, calls } = fakeHost();
+    const restart = createUpdateRestart(host);
+    const told = () => calls.filter(([command]) => command === 'set_keep').map(([, args]) => args!.active);
+    restart.screen('page', () => 'a', () => {});
+    await restart.start();
+    expect(told()).toEqual([]);
+    const removeDraft = restart.keep('draft', () => null, () => {});
+    const removeUnsent = restart.keep('unsent', () => null, () => {});
+    removeDraft();
+    expect(told()).toEqual([true]);
+    removeUnsent();
+    removeUnsent();
+    expect(told()).toEqual([true, false]);
+  });
+
+  it('holds what was saved until a part has restored it', async () => {
+    const { host, calls } = fakeHost({ keep: { draft: 'hi' } });
+    const restart = createUpdateRestart(host);
+    const told = () => calls.filter(([command]) => command === 'set_keep').map(([, args]) => args!.active);
+    await restart.start();
+    expect(told()).toEqual([true]);
+    const remove = restart.keep('draft', () => null, () => {});
+    await restart.start();
+    remove();
+    expect(told()).toEqual([true, false]);
+  });
+
+  it('start() waits for the restores of the parts added before it', async () => {
+    const { host } = fakeHost({ state: { page: 'two' }, keep: { draft: 'hi' } });
+    const restart = createUpdateRestart(host);
+    const finish: (() => void)[] = [];
+    const slow = () => new Promise<void>((resolve) => finish.push(resolve));
+    restart.screen('page', () => null, slow);
+    restart.keep('draft', () => null, slow);
+    let started = false;
+    const start = restart.start().then((restored) => ((started = true), restored));
+    await vi.waitFor(() => expect(finish).toHaveLength(2));
+    finish[0]();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(started).toBe(false);
+    finish[1]();
+    expect(await start).toBe(true);
   });
 
   it('gives each part what it saved, whether it is added before or after the answer', async () => {
@@ -94,7 +139,7 @@ describe('createUpdateRestart', () => {
     const restart = createUpdateRestart(host);
     vi.useFakeTimers();
     restart.screen('page', () => null, () => new Promise<void>(() => {}));
-    await restart.start();
+    await vi.advanceTimersByTimeAsync(0);
     const answer = ask('save');
     await vi.advanceTimersByTimeAsync(4000);
     expect(await answer).toEqual({ state: { page: 'two' }, keep: null });
@@ -122,7 +167,7 @@ describe('createUpdateRestart', () => {
         resolve();
       };
     }));
-    await restart.start();
+    await vi.waitFor(() => expect(applyNow).toBeDefined());
     let answered = false;
     const answer = ask('save').then((saved) => ((answered = true), saved));
     await Promise.resolve();
@@ -143,7 +188,7 @@ describe('createUpdateRestart', () => {
       return 'unsent';
     }, () => {});
     restart.keep('hangs', () => new Promise<string>(() => {}), () => {});
-    await restart.start();
+    await vi.advanceTimersByTimeAsync(0);
     let answer: Saved | undefined;
     void ask('save').then((saved) => (answer = saved));
     // The plugin waits 5 seconds: 1 for the restores and 3 for the saves stay under it
@@ -185,10 +230,10 @@ describe('createUpdateRestart', () => {
     expect(await ask('save')).toEqual({ state: null, keep: { draft: 'new' } });
   });
 
-  it('a part that fails or takes too long does not lose the others', async () => {
+  it('names what must not be lost and could not be saved, so that the app does not quit', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.useFakeTimers();
-    const { host, ask } = fakeHost();
+    const { host, calls, ask } = fakeHost();
     const restart = createUpdateRestart(host);
     restart.keep('draft', () => 'kept', () => {});
     restart.keep('hangs', () => new Promise<string>(() => {}), () => {});
@@ -199,8 +244,28 @@ describe('createUpdateRestart', () => {
     await restart.start();
     const answer = ask('save');
     await vi.advanceTimersByTimeAsync(4000);
+    // What could be saved is sent too, for a plugin without `keepFailed`
     expect(await answer).toEqual({ state: null, keep: { draft: 'kept' } });
+    const sent = calls.at(-1)![1]!;
+    expect((sent.keepFailed as string).split(', ').sort()).toEqual(['hangs', 'throws', 'unsendable']);
     expect(warn).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves out screen state that could not be saved, and the app quits', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    const { host, calls, ask } = fakeHost();
+    const restart = createUpdateRestart(host);
+    restart.screen('page', () => 'two', () => {});
+    restart.screen('hangs', () => new Promise<string>(() => {}), () => {});
+    restart.screen('throws', () => {
+      throw new Error('broken');
+    }, () => {});
+    await restart.start();
+    const answer = ask('save');
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await answer).toEqual({ state: { page: 'two' }, keep: null });
+    expect(calls.at(-1)![1]).not.toHaveProperty('keepFailed');
   });
 
   it('runs what interrupts work, also when one of them fails', async () => {

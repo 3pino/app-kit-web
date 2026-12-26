@@ -102,10 +102,10 @@ describe('Updater with tauri-plugin-update-restart', () => {
     expect(updater.state).toEqual({ kind: 'installing' });
   });
 
-  it('asks before downloading while work is in progress, naming it on one line', async () => {
+  it('asks before downloading while work is in progress, naming each on its own line', async () => {
     const { log, confirm, install } = setup({ status: busy('a:2', '通話中', '送信中') });
     await install();
-    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中・送信中', okLabel: '更新' });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中\n送信中', okLabel: '更新' });
     expect(log).toEqual(['status', 'confirm', 'download_deb 3', 'install_deb 7 a:2', 'close_deb 7', 'restart a:2']);
   });
 
@@ -188,7 +188,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     });
     await install();
     expect(log).toEqual(['status', 'download']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost', unsaved: true });
   });
 
   it('Linux: a dismissed password prompt changes nothing', async () => {
@@ -277,7 +277,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
       plugin: { restart: async () => Promise.reject('cannot save what must not be lost') },
     });
     await install();
-    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost', unsaved: true });
   });
 
   it.each([
@@ -329,7 +329,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
   });
 });
 
-// Downloading and installing are one command of apk-updater, and the install replaces the app while it runs
+// Downloading and installing as one command (no `downloadAndroid`), and the install replaces the app while it runs
 describe('Updater with tauri-plugin-update-restart on Android', () => {
   const android = (options: Options = {}) => setup({ os: 'android', ...options });
   const installing = { kind: 'installing' };
@@ -353,7 +353,7 @@ describe('Updater with tauri-plugin-update-restart on Android', () => {
   it('asks before saving while work is in progress', async () => {
     const { log, confirm, install } = android({ status: busy('a:2', '通話中', '送信中') });
     await install();
-    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中・送信中', okLabel: '更新' });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ title: '中断して更新しますか？', body: '通話中\n送信中', okLabel: '更新' });
     expect(log).toEqual(['status', 'confirm', 'prepare a:2', 'download_and_install', 'prepare a:2']);
   });
 
@@ -392,7 +392,17 @@ describe('Updater with tauri-plugin-update-restart on Android', () => {
     });
     await install();
     expect(log).toEqual(['status']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost' });
+    expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost', unsaved: true });
+  });
+
+  it('goes through again with the same button once the app can save', async () => {
+    const prepare = vi.fn<RestartPlugin['prepare']>().mockRejectedValueOnce('cannot save').mockResolvedValue({ result: 'ready' });
+    const { log, updater, install } = android({ plugin: { prepare } });
+    await install();
+    expect(updater.state).toMatchObject({ kind: 'error', unsaved: true });
+    await updater.install();
+    expect(log).toEqual(['status', 'status', 'download_and_install']);
+    expect(updater.state).toEqual(installing);
   });
 
   it('a failed download saves no more, and the next press goes through again', async () => {
@@ -451,5 +461,105 @@ describe('Updater with tauri-plugin-update-restart on Android', () => {
     await install();
     expect(log).toEqual(['settings']);
     expect(updater.state).toEqual({ kind: 'permission' });
+  });
+});
+
+// apk-updater with `download` and `install`: what is done during the download is saved
+describe('Updater with tauri-plugin-update-restart on Android, downloading before it saves', () => {
+  const installing = { kind: 'installing' };
+
+  function split(options: Options = {}, steps: Partial<UpdateBackend> = {}) {
+    const made: ReturnType<typeof setup> = setup({
+      os: 'android',
+      ...options,
+      backend: {
+        downloadAndroid: async () => (made.log.push('download'), true),
+        installAndroid: async () => (made.log.push('install'), true),
+        ...steps,
+      },
+    });
+    return made;
+  }
+
+  it('downloads, saves, installs, then saves again', async () => {
+    const { log, updater, install } = split();
+    await install();
+    expect(log).toEqual(['status', 'download', 'prepare a:0', 'install', 'prepare a:0']);
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('asks about work that started during the download, before installing', async () => {
+    const prepare = vi
+      .fn<RestartPlugin['prepare']>()
+      .mockResolvedValueOnce({ result: 'confirm', status: busy('a:5', '通話中') })
+      .mockResolvedValue({ result: 'ready' });
+    const { log, confirm, install } = split({ plugin: { prepare } });
+    await install();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(prepare.mock.calls).toEqual([['a:0'], ['a:5'], ['a:5']]);
+    expect(log).toEqual(['status', 'download', 'confirm', 'install']);
+  });
+
+  it.each([
+    ['the question after the download is cancelled', async () => ({ result: 'confirm' as const, status: busy('a:5', '通話中') })],
+    ['the app is already saving for Pinohub', async () => ({ result: 'busy' as const })],
+  ])('installs nothing when %s', async (_, prepare) => {
+    const { log, updater, install } = split({ plugin: { prepare }, confirm: async () => false });
+    await install();
+    expect(log).toEqual(['status', 'download']);
+    expect(updater.state).toEqual(available);
+  });
+
+  it('installs nothing when the app cannot save', async () => {
+    const { log, updater, install } = split({
+      plugin: { prepare: async () => Promise.reject('入力中の内容を保存できません') },
+    });
+    await install();
+    expect(log).toEqual(['status', 'download']);
+    expect(updater.state).toEqual({ kind: 'error', message: '入力中の内容を保存できません', unsaved: true });
+  });
+
+  it('saves and interrupts nothing when the download fails', async () => {
+    const { log, updater, install } = split({}, { downloadAndroid: async () => Promise.reject('offline') });
+    await install();
+    expect(log).toEqual(['status']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+  });
+
+  it('shows why the install failed, and saves no more', async () => {
+    const { log, updater, install } = split({}, { installAndroid: async () => Promise.reject('no installer') });
+    await install();
+    expect(log).toEqual(['status', 'download', 'prepare a:0']);
+    expect(updater.state).toEqual({ kind: 'error', message: 'no installer' });
+  });
+
+  it('saves before it where the two cannot be done apart', async () => {
+    const { log, updater, install } = split({}, { downloadAndroid: async () => false });
+    await install();
+    expect(log).toEqual(['status', 'prepare a:0', 'download_and_install', 'prepare a:0']);
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('downloads again when what was downloaded is gone', async () => {
+    const installAndroid = vi.fn<NonNullable<UpdateBackend['installAndroid']>>().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const { log, updater, install } = split({}, { installAndroid });
+    await install();
+    expect(log).toEqual(['status', 'download', 'prepare a:0', 'download', 'prepare a:0', 'prepare a:0']);
+    expect(installAndroid).toHaveBeenCalledTimes(2);
+    expect(updater.state).toEqual(installing);
+  });
+
+  it('gives up when it is gone each time', async () => {
+    const installAndroid = vi.fn(async () => false);
+    const { updater, install } = split({}, { installAndroid });
+    await install();
+    expect(installAndroid).toHaveBeenCalledTimes(3);
+    expect(updater.state).toEqual({ kind: 'error', message: 'インストールできませんでした' });
+  });
+
+  it('is one step for an app without the plugin', async () => {
+    const { log, install } = split({ status: null });
+    await install();
+    expect(log).toEqual(['status', 'download_and_install']);
   });
 });
