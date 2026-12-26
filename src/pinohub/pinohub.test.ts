@@ -131,6 +131,46 @@ describe('watchPinohubServer', () => {
     await settled(() => expect(tauri.invoke).toHaveBeenCalledTimes(reads + 1));
   });
 
+  it('停止中はすぐに確定しない: 少し続いてから停止中', async () => {
+    useTauri('linux');
+    tauri.invoke.mockResolvedValue(server({ phase: 'stopped', state: 'off' }));
+    const titles: (string | null)[] = [];
+    watch = watchPinohubServer((s) => titles.push(blockedView(s, false)?.title ?? null), { settleMs: 2000 });
+    await settle();
+    await settled(() => expect(titles).toEqual(['接続中']));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(titles).toEqual(['接続中', 'Pinohub が停止中']);
+    // 接続してから止まったときも、同じように待つ。待っている間に戻れば、停止中は出さない
+    emitEvent(server());
+    emitEvent(server({ phase: 'stopped', state: 'off' }));
+    emitEvent(server({ phase: 'connecting', state: 'connecting' }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(titles).toEqual(['接続中', 'Pinohub が停止中', null, '接続中', null]);
+  });
+
+  it('refresh は、途中の読み取りの結果で済ませず、呼んだ後にもう 1 回読む', async () => {
+    useTauri('android');
+    const answers: ((s: PinohubServer) => void)[] = [];
+    tauri.invoke.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const seen: string[] = [];
+    watch = watchPinohubServer((s) => seen.push(s.phase));
+    await settled(() => expect(answers).toHaveLength(1));
+
+    let done = false;
+    const first = watch.refresh();
+    const second = watch.refresh();
+    void second.then(() => (done = true));
+    expect(first).toBe(second);
+    // 呼ぶ前に尋ねた読み取りは、接続済みと答える
+    answers[0](server());
+    await settled(() => expect(answers).toHaveLength(2));
+    expect(done).toBe(false);
+    answers[1](server({ phase: 'unset', url: '' }));
+    await first;
+    expect(seen).toEqual(['connected', 'unset']);
+    expect(tauri.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('Tauri の外では何もしない', async () => {
     watch = watchPinohubServer(() => {
       throw new Error('not called');
@@ -158,12 +198,31 @@ describe('表示の中身', () => {
 
   it('届かないときの原因は、直す順に 1 つ', () => {
     const title = (over: Partial<PinohubServer>) => causeView(server(over), false)?.title ?? null;
+    const unlisted = (url: string) => title({ url, serverPeer: 'unknown' });
     expect(title({ tailnet: 'login', problem: 'x', serverPeer: 'offline' })).toBe('tailnet のログイン待ち');
     expect(title({ tailnet: 'approval', serverPeer: 'unknown' })).toBe('このデバイスは未承認');
-    expect(title({ tailnet: 'off', serverPeer: 'unknown' })).toBe('Pinohub が停止中');
+    // 起動中（PC のコアの起動し直しの待ちも）は、ほかの原因を言わない
+    expect(causeView(server({ tailnet: 'starting', serverPeer: 'unknown', problem: 'x' }), false)).toEqual({ title: '接続中', busy: true });
+    // 止まっているとは言えない: 接続できない状態の停止中は blockedView
+    expect(title({ tailnet: 'off', serverPeer: 'unknown' })).toBeNull();
     expect(title({ problem: 'Pinohub に管理者権限が必要', serverPeer: 'offline' })).toBe('Pinohub に管理者権限が必要');
     expect(title({ serverPeer: 'offline' })).toBe('サーバーのデバイスがオフライン');
-    expect(title({ serverPeer: 'unknown' })).toBe('接続先が見つかりません');
+    // tailnet のアドレスなのに一覧に無い: 接続先の誤り
+    for (const url of ['http://s.tail1.ts.net:8100', 'https://S.Tail1.TS.net.', 'http://100.64.0.9:8100', 'http://100.127.255.1:8100']) {
+      expect(unlisted(url), url).toBe('接続先が見つかりません');
+    }
+    // 一覧に無いのが当たり前かもしれない: LAN・サブネットルート・公開の名前・短い名前・tailnet の IPv6
+    for (const url of [
+      'http://192.168.1.5:8100',
+      'http://100.63.0.1:8100',
+      'http://100.128.0.1:8100',
+      'https://pino.example.com',
+      'http://nas:8100',
+      'http://[fd7a:115c:a1e0::1]:8100',
+      'not a url',
+    ]) {
+      expect(unlisted(url), url).toBeNull();
+    }
     expect(causeView(server({ serverPeer: 'offline' }), false)?.detail).toBe(ASK_ADMIN);
     // サーバーのデバイスはオンライン: アプリが判定する
     expect(title({})).toBeNull();

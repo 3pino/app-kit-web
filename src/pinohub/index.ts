@@ -32,6 +32,8 @@ export interface PinohubServer {
   problem: string;
   /** アドレスが環境変数 `PINOHUB_SERVER_URL` から（開発） */
   overridden: boolean;
+  /** `watchPinohubServer` が付ける: 停止中になったばかり（一時的なことがあるので、まだ「接続中」） */
+  settling?: boolean;
 }
 
 /** PC のプラグインが、状態が変わるたびに送るイベント */
@@ -61,10 +63,12 @@ export interface PinohubWatch {
  * 状態を購読する。初回と、変わるたびに `onChange`。Tauri の外では何もしない。
  * PC はプラグインのイベントで受ける。Android はイベントが無いので、接続済みになるまで `pollMs` おきに読み直す。
  * どちらも、画面に戻ったときに読み直す。読めなかったときは、前の状態のまま（次の回に読み直す）。
+ * 停止中は一時的なことがある（Pinohub より先にアプリが起動した、Pinohub の起動中）ので、`settleMs` 続くまでは
+ * `settling` を付けて `onChange` に渡す（`blockedView` は「接続中」にする）。
  */
 export function watchPinohubServer(
   onChange: (server: PinohubServer) => void,
-  { pollMs = 3000 }: { pollMs?: number } = {},
+  { pollMs = 3000, settleMs = 5000 }: { pollMs?: number; settleMs?: number } = {},
 ): PinohubWatch {
   if (!isTauri()) return { refresh: async () => {}, stop: () => {} };
   const android = isAndroid();
@@ -74,23 +78,44 @@ export function watchPinohubServer(
   /** 届いたイベントの数（読み取りの間に届いたら、読んだ値は古いので捨てる） */
   let events = 0;
   let reading: Promise<void> | null = null;
+  /** 今の読み取りの後に、もう 1 回読む約束 */
+  let after: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unlisten: (() => void) | undefined;
+  /** 停止中が続いている時間を測るタイマー（停止中でなければ無い）と、続いたか */
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
 
-  function emit(server: PinohubServer): void {
-    if (stopped) return;
-    last = server;
+  function tell(): void {
+    if (stopped || !last) return;
+    const server = last.phase === 'stopped' && !settled ? { ...last, settling: true } : last;
     const json = JSON.stringify(server);
     if (json === told) return;
     told = json;
     onChange(server);
   }
 
+  function emit(server: PinohubServer): void {
+    if (stopped) return;
+    last = server;
+    if (server.phase !== 'stopped') {
+      clearTimeout(settle);
+      settle = undefined;
+      settled = false;
+    } else {
+      settle ??= setTimeout(() => {
+        settled = true;
+        tell();
+      }, settleMs);
+    }
+    tell();
+  }
+
   function schedule(): void {
     clearTimeout(timer);
     const wanted = last === null || (android && last.phase !== 'connected');
     if (stopped || !wanted || document.visibilityState === 'hidden') return;
-    timer = setTimeout(() => void refresh(), pollMs);
+    timer = setTimeout(() => void (reading ?? start()), pollMs);
   }
 
   async function read(): Promise<void> {
@@ -103,13 +128,23 @@ export function watchPinohubServer(
     }
   }
 
-  function refresh(): Promise<void> {
+  function start(): Promise<void> {
     if (stopped) return Promise.resolve();
-    reading ??= read().finally(() => {
+    reading = read().finally(() => {
       reading = null;
       schedule();
     });
     return reading;
+  }
+
+  /** 呼んだ後に読んだ状態を `onChange` に渡す。読み取りの途中なら（呼ぶ前に尋ねたかもしれないので）、その後にもう 1 回読む */
+  function refresh(): Promise<void> {
+    if (!reading) return start();
+    after ??= reading.then(() => {
+      after = null;
+      return reading ?? start();
+    });
+    return after;
   }
 
   async function listenEvents(): Promise<void> {
@@ -137,6 +172,7 @@ export function watchPinohubServer(
     stop() {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(settle);
       offForeground();
       unlisten?.();
     },
@@ -190,12 +226,16 @@ export interface ConnectionView {
 /** サーバーの管理者が直す原因の 2 行目 */
 export const ASK_ADMIN = 'サーバーの管理者にお問い合わせください';
 
+/** 待っている（起動中） */
+export const CONNECTING: Readonly<ConnectionView> = { title: '接続中', busy: true };
+
 const OPEN = 'Pinohub を開く';
 /** PC では、止まっている・古い Pinohub は「起動」 */
 const launchLabel = (android: boolean) => (android ? OPEN : 'Pinohub を起動');
 
 /** 接続できない状態（`canConnect` が偽）の表示。接続できる状態では null。ボタンは `openPinohub()` */
 export function blockedView(server: PinohubServer, android: boolean = isAndroid()): ConnectionView | null {
+  if (server.settling) return CONNECTING;
   const stoppedAtPinohub = (state: string) => connectionPath(1, state, { android });
   switch (server.phase) {
     case 'missing':
@@ -214,16 +254,33 @@ export function blockedView(server: PinohubServer, android: boolean = isAndroid(
 }
 
 /**
- * アプリがサーバーに届かなかった（HTTP の応答が無い）ときの、Pinohub から分かる原因。分からなければ null
- * （アプリが自分で判定する: サーバーの停止など）。接続できない状態は `blockedView`。ボタンは `openPinohub()`
+ * tailnet のアドレス（`*.ts.net` の名前か 100.64.0.0/10 の IPv4）。それ以外（LAN の IP、サブネットルート、公開の名前、
+ * 短い名前、IPv6）は、tailnet のデバイスの一覧に無くても、誤りとは言えない。
+ */
+function isTailnetAddress(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return false;
+  }
+  if (host.endsWith('.ts.net')) return true;
+  const second = /^100\.(\d+)\.\d+\.\d+$/.exec(host)?.[1];
+  return second !== undefined && Number(second) >= 64 && Number(second) <= 127;
+}
+
+/**
+ * アプリがサーバーに届かなかった（HTTP の応答が無い）ときの、Pinohub から分かる原因。確かでなければ null
+ * （アプリが自分で判定する: サーバーの停止など）。tailnet の起動中は「接続中」。接続できない状態は `blockedView`。
+ * ボタンは `openPinohub()`
  */
 export function causeView(server: PinohubServer, android: boolean = isAndroid()): ConnectionView | null {
   if (!canConnect(server) || server.overridden) return null;
   const pinohub = (state: string) => connectionPath(1, state, { android });
   const device = (state: string) => connectionPath(2, state, { android });
   switch (server.tailnet) {
-    case 'off':
-      return { title: 'Pinohub が停止中', path: pinohub('停止中'), action: launchLabel(android) };
+    case 'starting':
+      return CONNECTING;
     case 'login':
       return { title: 'tailnet のログイン待ち', path: pinohub('ログイン待ち'), action: OPEN };
     case 'approval':
@@ -236,7 +293,7 @@ export function causeView(server: PinohubServer, android: boolean = isAndroid())
   if (server.serverPeer === 'offline') {
     return { title: 'サーバーのデバイスがオフライン', detail: ASK_ADMIN, path: device('オフライン') };
   }
-  if (server.serverPeer === 'unknown' && server.tailnet === 'running') {
+  if (server.serverPeer === 'unknown' && server.tailnet === 'running' && isTailnetAddress(server.url)) {
     return {
       title: '接続先が見つかりません',
       detail: 'アカウントとサーバーを確認してください',
