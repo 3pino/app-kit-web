@@ -247,9 +247,8 @@ describe('createUpdateRestart', () => {
     // What could be saved is sent too, for a plugin without `keepFailed`
     expect(await answer).toEqual({ state: null, keep: { draft: 'kept' } });
     const sent = calls.at(-1)![1]!;
-    const failed = (sent.keepFailed as string).split(', ').sort();
-    expect(failed.map((entry) => entry.split(':')[0])).toEqual(['hangs', 'throws', 'unsendable']);
-    expect(failed.slice(0, 2)).toEqual(['hangs: did not finish in time', 'throws: broken']);
+    // With the kind of each error, and not its message, which can quote what the user wrote
+    expect((sent.keepFailed as string).split(', ').sort()).toEqual(['hangs: TimeoutError', 'throws: Error', 'unsendable: TypeError']);
     expect(warn).toHaveBeenCalledTimes(3);
   });
 

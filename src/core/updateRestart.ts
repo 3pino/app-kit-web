@@ -64,8 +64,11 @@ const RESTORE_LIMIT_MS = 1000;
 const SAVE_LIMIT_MS = 3000;
 const LATE = Symbol('late');
 const after = (ms: number) => new Promise<typeof LATE>((resolve) => setTimeout(() => resolve(LATE), ms));
-/** Why a part could not be saved, short enough for a log line */
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+/** Why a part could not be saved, for the app's log: the error's name, as its message can quote what the user wrote */
+const reason = (e: unknown) => {
+  const name = (e as { name?: unknown } | null | undefined)?.name;
+  return typeof name === 'string' && /^[\w.-]{1,40}$/.test(name) ? name : typeof e;
+};
 
 type Kind = 'state' | 'keep';
 type Part = { save: Save<unknown>; restore: Restore<unknown>; background?: Save<unknown> };
@@ -176,7 +179,7 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
         const save = (inBackground && part.background) || part.save;
         try {
           const value = await Promise.race([save(), limit]);
-          if (value === LATE) throw new Error('did not finish in time');
+          if (value === LATE) throw new DOMException('did not finish in time', 'TimeoutError');
           // Copied one by one, so that a value that cannot be sent leaves the others
           if (value !== null && value !== undefined) out[name] = JSON.parse(JSON.stringify(value));
         } catch (e) {
