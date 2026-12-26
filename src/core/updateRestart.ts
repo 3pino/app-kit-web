@@ -2,6 +2,9 @@
 // app quits for an update and restored at the next start.
 // The plugin keeps one set of hooks per webview and returns what was saved only once, so everything goes through here:
 // an app only passes its drafts, tabs and other screen state.
+//
+// The WebView of an app in the background may not run. So what the parts hold is handed to the plugin as the app goes
+// there (and at each `changed()`), for it to save if this window cannot answer.
 import { invokeNative } from './nativeInvoke';
 import { isTauri } from './platform';
 
@@ -13,6 +16,10 @@ export type HookRequest = { id: number; phase: 'save' | 'interrupt' };
 export type UpdateRestartHost = {
   /** false (outside Tauri): nothing is registered */
   available(): boolean;
+  /** Whether the app is in the background (nothing of it on screen) */
+  hidden?(): boolean;
+  /** Calls `listener` as the app goes to the background or comes back */
+  watch?(listener: () => void): void;
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
   /** The channel the plugin sends its requests on */
   channel(onRequest: (request: HookRequest) => void): Promise<unknown>;
@@ -32,15 +39,23 @@ export type UpdateRestart = {
   /**
    * What must not be lost (drafts, unsent messages, unsaved edits): `save` returns it for as long as it is needed, or null.
    * Carried across an update, however late the next start is; storing it after the restore is the app's job. A `save`
-   * that throws or takes more than 3 seconds keeps the app from quitting. Returns the remover
+   * that throws or takes more than 3 seconds keeps the app from quitting. Returns the remover.
+   *
+   * `background` returns the same while the app is in the background, to be saved if it cannot answer then: it must not
+   * wait for anything or change what the user sees. Without it (on any part), the app has to answer for itself
    */
-  keep<T>(name: string, save: Save<T>, restore: Restore<T>): () => void;
+  keep<T>(name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void;
   /** What is on screen (a sub-page, a panel): not restored more than 10 minutes later. Returns the remover */
   screen<T>(name: string, save: Save<T>, restore: Restore<T>): () => void;
   /** The current tab of a `TabUi`, as screen state */
   tabs<T extends string>(ui: { tab: T }): () => void;
   /** Runs after saving, before the app quits (ends a call). Returns the remover */
   interrupt(run: () => unknown): () => void;
+  /**
+   * What a `keep` or `screen` part returns has changed. To be called for each change that can happen while the app is in
+   * the background (a message is posted, an upload ends); in front it does nothing
+   */
+  changed(): void;
 };
 
 // The plugin waits 5 seconds for a save: restores still running get 1 of them, then the parts get 3 to save. Screen
@@ -49,9 +64,11 @@ const RESTORE_LIMIT_MS = 1000;
 const SAVE_LIMIT_MS = 3000;
 const LATE = Symbol('late');
 const after = (ms: number) => new Promise<typeof LATE>((resolve) => setTimeout(() => resolve(LATE), ms));
+/** Why a part could not be saved, short enough for a log line */
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
 type Kind = 'state' | 'keep';
-type Part = { save: Save<unknown>; restore: Restore<unknown> };
+type Part = { save: Save<unknown>; restore: Restore<unknown>; background?: Save<unknown> };
 type Answer = { restored: boolean; state: Record<string, unknown> | null; keep: Record<string, unknown> | null };
 
 export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
@@ -64,6 +81,10 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
   let registered: Promise<boolean> | undefined;
   // What the plugin was last told: whether this window holds what must not be lost
   let holding = false;
+  let connected = false;
+  // The number of the latest take of a snapshot (an older one is not handed over), and whether the plugin has one
+  let taken = 0;
+  let handedOver = false;
 
   const warn = (what: string, e: unknown) => console.warn(`update restart: ${what}`, e);
 
@@ -86,7 +107,10 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
         tellHolding();
       })
       .catch((e) => warn(`cannot restore ${name}`, e))
-      .finally(() => applying[kind].delete(name));
+      .finally(() => {
+        applying[kind].delete(name);
+        retake();
+      });
     applying[kind].set(name, run);
   }
 
@@ -100,6 +124,9 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
         for (const name of parts[kind].keys()) apply(kind, name);
       }
       tellHolding();
+      connected = true;
+      host.watch?.(retake);
+      retake();
       return saved.restored;
     } catch (e) {
       warn('not available', e);
@@ -107,8 +134,35 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     }
   }
 
-  /** What the parts save, and the names of those that could not */
-  async function collect(kind: Kind, limit: Promise<typeof LATE>) {
+  const handOver = (saved: { state: unknown; keep: unknown } | null) => {
+    host.invoke('set_snapshot', { saved }).catch((e) => warn('cannot hand over what is held', e));
+  };
+
+  /**
+   * Withdraws the snapshot, which may be out of date from here on, and takes a new one if the app is in the background:
+   * the plugin must not have an old one that stands in for what is there now
+   */
+  function retake(): void {
+    const n = ++taken;
+    if (handedOver) {
+      handedOver = false;
+      handOver(null);
+    }
+    if (connected && host.hidden?.()) void take(n);
+  }
+
+  async function take(n: number): Promise<void> {
+    // A part with no way to be saved in the background has to be asked
+    if ([...parts.keep.values()].some((part) => !part.background)) return;
+    const limit = after(SAVE_LIMIT_MS);
+    const [state, keep] = await Promise.all([collect('state', limit, true), collect('keep', limit, true)]);
+    if (n !== taken || keep.failed.length > 0) return;
+    handedOver = true;
+    handOver({ state: state.values, keep: keep.values });
+  }
+
+  /** What the parts save, and those that could not, with why */
+  async function collect(kind: Kind, limit: Promise<typeof LATE>, inBackground = false) {
     // What must not be lost is saved again until a part has restored it; screen state is only what the parts show
     const out: Record<string, unknown> = kind === 'keep' ? Object.fromEntries(pending.keep) : {};
     const failed: string[] = [];
@@ -119,14 +173,15 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
           if (pending[kind].has(name)) out[name] = pending[kind].get(name);
           return;
         }
+        const save = (inBackground && part.background) || part.save;
         try {
-          const value = await Promise.race([part.save(), limit]);
+          const value = await Promise.race([save(), limit]);
           if (value === LATE) throw new Error('did not finish in time');
           // Copied one by one, so that a value that cannot be sent leaves the others
           if (value !== null && value !== undefined) out[name] = JSON.parse(JSON.stringify(value));
         } catch (e) {
           warn(`cannot save ${name}`, e);
-          failed.push(name);
+          failed.push(`${name}: ${reason(e)}`);
         }
       }),
     );
@@ -134,6 +189,9 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
   }
 
   async function answer({ id, phase }: HookRequest): Promise<void> {
+    // Said at once, so that the plugin waits for the answer and does not take the snapshot (which a plugin without
+    // this command does not have)
+    host.invoke('ack_hook', { id }).catch(() => {});
     await registered;
     try {
       if (phase === 'interrupt') {
@@ -169,16 +227,18 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
     return restored;
   }
 
-  function add<T>(kind: Kind, name: string, save: Save<T>, restore: Restore<T>): () => void {
-    const part = { save, restore: restore as Restore<unknown> };
+  function add<T>(kind: Kind, name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void {
+    const part = { save, restore: restore as Restore<unknown>, background };
     parts[kind].set(name, part);
     tellHolding();
     apply(kind, name);
     void registerOnce();
+    retake();
     return () => {
       if (parts[kind].get(name) !== part) return;
       parts[kind].delete(name);
       tellHolding();
+      retake();
     };
   }
 
@@ -188,8 +248,9 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
       if (!host.available()) return;
       host.invoke('set_work', { kind, active }).catch((e) => warn(`cannot set the work ${kind}`, e));
     },
-    keep: (name, save, restore) => add('keep', name, save, restore),
+    keep: (name, save, restore, background) => add('keep', name, save, restore, background),
     screen: (name, save, restore) => add('state', name, save, restore),
+    changed: retake,
     tabs<T extends string>(ui: { tab: T }) {
       return add<T>('state', 'tab', () => ui.tab, (tab) => (ui.tab = tab));
     },
@@ -204,6 +265,8 @@ export function createUpdateRestart(host: UpdateRestartHost): UpdateRestart {
 /** The app's one registry */
 export const updateRestart: UpdateRestart = createUpdateRestart({
   available: isTauri,
+  hidden: () => document.visibilityState === 'hidden',
+  watch: (listener) => document.addEventListener('visibilitychange', listener),
   invoke: <T>(command: string, args?: Record<string, unknown>) => invokeNative<T>('update-restart', command, args),
   async channel(onRequest) {
     const { Channel } = await import('@tauri-apps/api/core');
