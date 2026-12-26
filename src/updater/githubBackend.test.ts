@@ -80,6 +80,8 @@ describe('createGithubUpdateBackend', () => {
     await expect(b.canInstallAndroid()).rejects.toThrow('Android');
     await expect(b.openInstallSettings()).rejects.toThrow('Android');
     await expect(b.downloadAndInstallAndroid('u', () => {})).rejects.toThrow('Android');
+    await expect(b.downloadAndroid!('u', () => {})).rejects.toThrow('Android');
+    await expect(b.installAndroid!()).rejects.toThrow('Android');
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 });
@@ -145,6 +147,28 @@ describe('createGithubUpdateBackend（Android）', () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke).toHaveBeenCalledWith('plugin:apk-updater|download_and_install', expect.objectContaining({ url }));
     expect(seen).toEqual([{ downloaded: 5, total: 10 }]);
+  });
+
+  it('downloads and installs apart only when apk-updater can', async () => {
+    const b = createGithubUpdateBackend({ repo: REPO });
+    const url = 'https://github.com/3pino/sample/releases/download/v1/a.apk';
+    // An apk-updater without `download`
+    mocks.invoke.mockResolvedValueOnce({ granted: true });
+    await b.canInstallAndroid();
+    expect(await b.downloadAndroid!(url, () => {})).toBe(false);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+
+    mocks.invoke
+      .mockResolvedValueOnce({ granted: true, split: true })
+      .mockResolvedValueOnce({ ready: true })
+      .mockResolvedValueOnce({ via: 'installer' })
+      .mockResolvedValueOnce({ again: true });
+    await b.canInstallAndroid();
+    expect(await b.downloadAndroid!(url, () => {})).toBe(true);
+    expect(mocks.invoke).toHaveBeenLastCalledWith('plugin:apk-updater|download', expect.objectContaining({ url }));
+    expect(await b.installAndroid!()).toBe(true);
+    expect(mocks.invoke).toHaveBeenLastCalledWith('plugin:apk-updater|install');
+    expect(await b.installAndroid!()).toBe(false);
   });
 });
 

@@ -60,6 +60,16 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
     };
   }
 
+  // Whether apk-updater has `download` and `install` (tauri-kit v0.14.0 and earlier do not)
+  let split = false;
+
+  async function progressChannel(onProgress: (p: Progress) => void) {
+    const { Channel } = await import('@tauri-apps/api/core');
+    const channel = new Channel<Progress>();
+    channel.onmessage = (p) => onProgress(p);
+    return channel;
+  }
+
   return {
     kind,
     restartPlugin: tauriRestartPlugin,
@@ -92,8 +102,9 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
     },
     async canInstallAndroid() {
       guard();
-      const { granted } = await invokeNative<{ granted: boolean }>(PLUGIN, 'can_install');
-      return granted;
+      const can = await invokeNative<{ granted: boolean; split?: boolean }>(PLUGIN, 'can_install');
+      split = can.split === true;
+      return can.granted;
     },
     async openInstallSettings() {
       guard();
@@ -101,10 +112,19 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
     },
     async downloadAndInstallAndroid(url, onProgress) {
       guard();
-      const { Channel } = await import('@tauri-apps/api/core');
-      const channel = new Channel<Progress>();
-      channel.onmessage = (p) => onProgress(p);
-      await invokeNative(PLUGIN, 'download_and_install', { url, onProgress: channel });
+      await invokeNative(PLUGIN, 'download_and_install', { url, onProgress: await progressChannel(onProgress) });
+    },
+    async downloadAndroid(url, onProgress) {
+      guard();
+      if (!split) return false;
+      const channel = await progressChannel(onProgress);
+      const { ready } = await invokeNative<{ ready: boolean }>(PLUGIN, 'download', { url, onProgress: channel });
+      return ready;
+    },
+    async installAndroid() {
+      guard();
+      const { again } = await invokeNative<{ again?: boolean }>(PLUGIN, 'install');
+      return !again;
     },
     async openReleasePage() {
       const { openUrl } = await import('@tauri-apps/plugin-opener');
