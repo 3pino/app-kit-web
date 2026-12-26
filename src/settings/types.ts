@@ -1,4 +1,4 @@
-// 設定の 1 項目の決まり（部品の種類と、読み書きのインターフェース）。値は持たない。読み書きはアプリが決めて渡す。
+// 設定の 1 項目の型（部品の種類と、読み書きのインターフェース）。値は持たない。読み書きはアプリが決めて渡す。
 
 /** 選択肢（segmented・select） */
 export type SettingOption = { value: string; label: string; icon: string | null };

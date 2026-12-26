@@ -197,14 +197,14 @@ export async function entriesFromDropRoots(
 ): Promise<OsDropEntry[]> {
   const out: OsDropEntry[] = [];
   const budget: Budget = { visited: 0, ...limits };
-  // 同じ名前の根は、黙って上書きしないよう別の名前にする（Rust の根と同じ決まり）
+  // 同じ名前の根は、黙って上書きしないよう別の名前にする（Rust の根と同じ規則）
   const names = uniqueRootNames(roots.map((r) => ({ name: r.name, dir: r.isDirectory })));
   for (let i = 0; i < roots.length; i++) await walkFsEntry(roots[i]!, names[i]!, out, 1, budget);
   return out;
 }
 
 /**
- * 同じ名前の根に別の名前を付ける（Rust の os_drop_walk と同じ決まり）。
+ * 同じ名前の根に別の名前を付ける（Rust の os_drop_walk と同じ規則）。
  * ファイルは拡張子の前に「 (n)」（photo.jpg → photo (2).jpg）、フォルダは後ろに（docs → docs (2)）。
  * 先頭だけの点（.rc）や末尾の点（trailing.）は拡張子とみなさない。先に来たものが元の名前を取る。
  */

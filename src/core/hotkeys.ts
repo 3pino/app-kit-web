@@ -1,12 +1,12 @@
 // ホットキーの文字（`Ctrl+Shift+Tab`）と、キーボードのイベントの対応。画面に依らない。
 // 書き方: 修飾キーを Ctrl・Alt・Shift の順に並べ、最後にキー（`T`・`F2`・`Enter`・`ArrowLeft`・`Escape`）を `+` でつなぐ。
 // 既定（オプションなし）: Ctrl には Mac の Cmd（Meta）も含める。英数字は、Shift・配列に依らず、キーの位置（code）で決める。
-// 使う側は、`HotkeyOptions` で決まりを変えられる（Meta を別の修飾キーにする・Ctrl を `Mod` と書く・押した文字で当てる・`+` を `Plus` と書く）。
+// 使う側は、`HotkeyOptions` で規則を変えられる（Meta を別の修飾キーにする・Ctrl を `Mod` と書く・押した文字で当てる・`+` を `Plus` と書く）。
 // 既定のときの結果は、オプションを足す前と同じ。
 
 export type KeyEventLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & Partial<Pick<KeyboardEvent, 'code' | 'isComposing'>>;
 
-/** ホットキーの決まり（省くと既定） */
+/** ホットキーの規則（省くと既定） */
 export type HotkeyOptions = {
   /** Meta（Windows キー・Cmd）。'fold'（既定）は Ctrl と同じに扱う。'separate' は Ctrl と別の修飾キー（`Meta`） */
   meta?: 'fold' | 'separate';
@@ -246,7 +246,7 @@ export function worksWhileTyping(text: string, opts?: HotkeyOptions & { function
   return !!opts?.functionKeys && n !== null && /^F\d{1,2}$/.test(n);
 }
 
-/** Shift を押していても、押していないものとして当てる（矢印: Shift を押しながらは、選びに足す） */
+/** Shift を押していても、押していないものとして当てる（矢印: Shift を押しながらは、選択範囲を広げる） */
 export function matchesIgnoringShift(e: KeyEventLike, keys: readonly string[], opts?: HotkeyOptions): boolean {
   // 連続のキーは、見ない（控えにも入れない。矢印の 4 方向を続けて照合するので、入れると重なる）
   // プロパティを 1 つずつ写す（本物の KeyboardEvent は、展開（...e）しても、プロトタイプの値が写らない）

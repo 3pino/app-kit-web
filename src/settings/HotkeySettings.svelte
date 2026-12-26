@@ -52,11 +52,11 @@
   import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, normalizeHotkey, type HotkeyOptions } from '../core/hotkeys';
 
   // 設定の「ホットキー」の画面: 操作ごとに、キーを複数決められる（追加・外す・既定に戻す）。
-  // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、使う側が渡す（保存先・既定は、アプリの決まり）。
+  // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、使う側が渡す（保存先・既定は、アプリが決める）。
   // 記録のあいだは、押したキーを、他の操作に渡さない（window の捕捉の段で止める。使う側にも onrecording で通知する）。Esc も、他のキーと同じように記録できる。
   // 記録をやめるのは、もう一度「＋」を押す・他を押してフォーカスが外れる、とき。マウスの「戻る」「進む」のボタンも記録できる。
   // 節（まとまり）は、見出しを押して、開く・折りたたむ（初めは、折りたたんである）。`groups` を渡さなければ、節を作らず、ひとつの並びで出す。
-  // ホットキーの決まり（Meta の扱い・Ctrl の書き方など）は `hotkeys`（core/hotkeys の HotkeyOptions）で渡す。
+  // ホットキーの規則（Meta の扱い・Ctrl の書き方など）は `hotkeys`（core/hotkeys の HotkeyOptions）で渡す。
 
   let {
     commands,
@@ -90,7 +90,7 @@
     reset: (id: string) => void;
     /** キーの記録を始めた・やめた（記録のあいだは、使う側のホットキーを働かせない） */
     onrecording?: (recording: boolean) => void;
-    /** キーの決まり（省くと既定） */
+    /** キーの規則（省くと既定） */
     hotkeys?: HotkeyOptions;
     /** この画面の文言・振る舞い（省くと既定） */
     options?: HotkeyScreenOptions;
