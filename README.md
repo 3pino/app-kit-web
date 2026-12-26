@@ -1,6 +1,6 @@
 # @3pino/app-kit-web
 
-最終更新: v0.22.0
+最終更新: v0.23.0
 
 3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。使っているアプリと、他の共通パッケージとの分担は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md)。
 
@@ -20,7 +20,7 @@ Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`�
 
 ソースのまま配ります（ビルド済みの JS は出しません）。取り込む側の Vite が、TypeScript と Svelte を変換します。
 
-- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.22.0"` のようにタグで固定する。
+- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.23.0"` のようにタグで固定する。
 - 依存（peer）: `@3pino/design-system`（見た目）・`@3pino/ui-kit-web`（部品と gesture）・`@lucide/svelte`・`svelte` ^5.57。`@tauri-apps/api` と `@tauri-apps/plugin-*`（`fs`・`opener`・`process`・`updater`）は、使う機能があるときのみ（任意）。
 - 取り込むときは、アプリの `vite.config.ts` の `optimizeDeps.exclude` に入れる（事前バンドルは JS のみを想定するため）。
 - 試験の vitest で `vi.mock` を効かせるなら、`server.deps.inline` に入れる。
@@ -73,8 +73,8 @@ configurePlatform({ globalName: '__MYAPP_PLATFORM__' });
 - 復元は起動の直後に呼びます。同じ内容を保存先から読み込むストアは、復元の中で読み込みを待ってから反映します。
 - `keep` の保存が例外になるか 3 秒で終わらないときは、終了しません（「入力中の内容を保存できません」と出て、「アップデート」でやり直せます）。保存できない場合は、`null` を返さずに例外にします。
 - `screen`・`tabs` の保存が失敗するか 3 秒で終わらないときは、その内容を除いて終了します。
-- 背景のアプリは、WebView が動かず、保存に答えられないことがあります。背景に移るときと `changed()` のたびに、内容を先にプラグインへ渡します。対象は、`tabs` と、「背景の保存」を渡した内容です。渡さない `screen` は除きます。渡さない `keep` があるアプリは、何も渡さず、これまでどおり答える必要があります。「背景の保存」では、待ち合わせと、画面に見える変更をしません。保存できなかった `keep` は、名前と例外の `name` をアプリのログに残します（本文は、利用者が書いた内容を含みうるので、渡しません）。プラグインは tauri-kit の `tauri-plugin-update-restart` の、`set_snapshot` のある版が必要です。
-- Linux で、入れた後・開き直す前の処理があるアプリは、`UpdateBackend` の `afterInstall` に書きます。
+- 背景のアプリは、WebView が動かず、保存に答えられないことがあります。背景に移るときと `changed()` のたびに、内容を先にプラグインへ渡します。対象は、`tabs` と、「背景の保存」を渡した内容です。渡さない `screen` は除きます。渡さない `keep` があるアプリは、何も渡さず、これまでどおり答える必要があります。「背景の保存」では、待ち合わせと、画面に見える変更をしません。保存できなかった `keep` は、名前と例外の `name` をアプリのログに残します（本文は、利用者が書いた内容を含みうるので、渡しません）。`tauri-plugin-update-restart` は、tauri-kit v0.16.0 以降が必要です。
+- Linux で、入れた後・再起動の前の処理があるアプリは、`UpdateBackend` の `afterInstall` に書きます。
 - `checkDesktop` の返り値を作り替えるアプリは、`rid`・`download`・`install` も渡します。
 
 Android は、アプリを終了せず、保存して中断してから、`apk-updater` で入れ替えます。入れ替わった後のアプリの起動は、このパッケージでは行いません。

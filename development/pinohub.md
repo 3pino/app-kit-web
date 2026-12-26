@@ -1,8 +1,8 @@
 # pinohub（Pinohub の状態を画面で使う）
 
-最終更新: v0.22.0
+最終更新: v0.23.0
 
-`@3pino/app-kit-web/pinohub`。アプリに、tauri-kit の `tauri-plugin-pinohub`（状態の `phase` を返す版。v0.15.0 より後）と権限 `pinohub:default`・`core:event:default` が要る。状態の項目の意味は、tauri-kit の README。
+`@3pino/app-kit-web/pinohub`。アプリに、tauri-kit v0.16.0 以降の `tauri-plugin-pinohub`と権限 `pinohub:default`・`core:event:default` が要る。状態の項目の意味は、tauri-kit の README。
 
 ## 購読
 
