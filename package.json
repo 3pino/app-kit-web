@@ -41,6 +41,10 @@
       "svelte": "./src/android/*.svelte",
       "default": "./src/android/*.svelte"
     },
+    "./android/*": {
+      "types": "./src/android/*.ts",
+      "default": "./src/android/*.ts"
+    },
     "./settings": {
       "types": "./src/settings/index.ts",
       "default": "./src/settings/index.ts"
