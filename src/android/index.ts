@@ -10,10 +10,17 @@ export type ShizukuState = 'not_installed' | 'not_running' | 'too_old' | 'no_per
 
 /**
  * 設定の名前。`battery`・`notifications`・`secure_settings`・`usage_access`・`overlay`・`all_files`・
- * `permission:<権限>`・`accessibility:<クラス>`・`notification_listener:<クラス>`・`device_admin:<クラス>`
- * （クラスは完全な名前）。仕様は tauri-kit の README の「shizuku の使い方」
+ * `notification_policy`・`vpn`・`shizuku`・`permission:<権限>`・`accessibility:<クラス>`・
+ * `notification_listener:<クラス>`・`device_admin:<クラス>`（クラスは完全な名前）。仕様は tauri-kit の README の
+ * 「shizuku の使い方」
  */
 export type SettingId = string;
+
+/** 確認する設定と、画面と通知に出す名前 */
+export interface NamedSetting {
+  id: SettingId;
+  name: string;
+}
 
 /** 1 つの設定の確認の結果。`error` は直せなかった理由（`shizuku_<state>`・`failed: …`・`unsupported`・`unknown`） */
 export interface SettingResult {
@@ -49,6 +56,10 @@ export const shizuku = {
   fix: (items: SettingId[]) => call<ChecksResult>('fix', { items }),
   /** このアプリの「アプリ情報」（shell で変えられないものだけに使う） */
   openAppSettings: async () => (await call<{ opened: boolean }>('open_app_settings')).opened,
+  /** 使っている機能に必要な設定を保存し、Pinohub の通知を更新させる。返り値は check と同じ */
+  watch: (items: NamedSetting[]) => call<ChecksResult>('watch', { items }),
+  /** Pinohub の権限の通知から開かれたか（一度だけ true） */
+  takeOpenRequest: async () => (await call<{ permissions: boolean }>('take_open_request')).permissions,
 };
 
 export const shizukuBackend: SettingsBackend = {

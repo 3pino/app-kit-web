@@ -122,6 +122,37 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
   });
 });
 
+describe('reveal', () => {
+  it('足りなければ、項目を開いた状態にする。行を押すと閉じる', async () => {
+    const backend: SettingsBackend = {
+      check: vi.fn(async () => result('ready', { battery: false, notifications: true })),
+      fix: vi.fn(),
+      openShizuku: vi.fn(),
+    };
+    const onchange = vi.fn();
+    instance = mount(SettingChecks, { target: document.body, props: { items, backend, onchange, reveal: true } });
+    await vi.waitFor(() => expect(onchange).toHaveBeenCalled());
+    flushSync();
+    expect(text()).toContain('電池の最適化の対象外');
+    button('Android の権限')!.click();
+    flushSync();
+    expect(text()).not.toContain('電池の最適化の対象外');
+  });
+
+  it('足りていれば、閉じたまま', async () => {
+    const backend: SettingsBackend = {
+      check: vi.fn(async () => result('ready', { battery: true, notifications: true })),
+      fix: vi.fn(),
+      openShizuku: vi.fn(),
+    };
+    const onchange = vi.fn();
+    instance = mount(SettingChecks, { target: document.body, props: { items, backend, onchange, reveal: true } });
+    await vi.waitFor(() => expect(onchange).toHaveBeenCalled());
+    flushSync();
+    expect(text()).not.toContain('電池の最適化の対象外');
+  });
+});
+
 describe('fixErrorText', () => {
   it('理由を文にする', () => {
     expect(fixErrorText(null)).toBeNull();
