@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerHotkeySequences, resetHotkeySequence, worksWhileTyping } from './hotkeys';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerHotkeySequences, resetHotkeySequence, shadowedHotkeys, worksWhileTyping } from './hotkeys';
 import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, isPlainHotkey, matchesHotkey, matchesIgnoringShift, matchesMouse, normalizeHotkey } from './hotkeys';
 
 const ev = (key: string, init: Partial<Parameters<typeof hotkeyFromEvent>[0]> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init });
@@ -174,12 +174,7 @@ describe('HotkeyOptions: 全部そろえた場合（アプリの決まり）', (
 describe('連続して押すキー（G G）', () => {
   const key = (k: string, init: Partial<Parameters<typeof hotkeyFromEvent>[0]> & { repeat?: boolean } = {}) => ev(k, { code: `Key${k.toUpperCase()}`, ...init });
 
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000_000);
-    resetHotkeySequence();
-  });
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => resetHotkeySequence());
 
   it('書き方は、空白で区切る。そろえると、各キーの形・空白 1 つ。`+` の周りの空白は無いものとする', () => {
     expect(normalizeHotkey('g g')).toBe('G G');
@@ -198,15 +193,47 @@ describe('連続して押すキー（G G）', () => {
     expect(isPlainHotkey('G Ctrl+K')).toBe(true);
   });
 
-  it('1 秒以内に続けて押すと当たる。1 つ目だけ・時間が空いたときは当たらない', () => {
-    expect(matchesHotkey(key('g'), ['G G'])).toBe(false);
-    vi.advanceTimersByTime(300);
-    expect(matchesHotkey(key('g'), ['G G'])).toBe(true);
-    // 時間が空く
-    resetHotkeySequence();
-    expect(matchesHotkey(key('g'), ['G G'])).toBe(false);
-    vi.advanceTimersByTime(1500);
-    expect(matchesHotkey(key('g'), ['G G'])).toBe(false);
+  it('続けて押すと当たる。時間が空いても当たる', () => {
+    vi.useFakeTimers();
+    try {
+      expect(matchesHotkey(key('g'), ['G G'])).toBe(false);
+      vi.advanceTimersByTime(60_000);
+      expect(matchesHotkey(key('g'), ['G G'])).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('合わなくなったら途中の並びを捨てて、そのキーから照合する', () => {
+    matchesHotkey(key('g'), ['G H']);
+    matchesHotkey(key('g'), ['G H']); // G H の続きではないので、この G から
+    expect(matchesHotkey(key('h'), ['G H'])).toBe(true);
+  });
+
+  it('並びの先頭と同じキーがあると、そのキーが毎回動き、連続のキーは動かない', () => {
+    registerHotkeySequences(['G', 'G G', 'Ctrl+K', 'Ctrl+K Ctrl+S', 'T U']);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const g = key('g');
+        expect(matchesHotkey(g, ['G G'])).toBe(false);
+        expect(matchesHotkey(g, ['G'])).toBe(true);
+      }
+      const k = () => ev('k', { code: 'KeyK', ctrlKey: true });
+      expect(matchesHotkey(k(), ['Ctrl+K'])).toBe(true);
+      expect(matchesHotkey(ev('s', { code: 'KeyS', ctrlKey: true }), ['Ctrl+K Ctrl+S'])).toBe(false);
+      // 他の連続のキーは動く
+      matchesHotkey(key('t'), ['T U']);
+      expect(matchesHotkey(key('u'), ['T U'])).toBe(true);
+    } finally {
+      registerHotkeySequences([]);
+    }
+    expect(shadowedHotkeys(['g', 'G G', 'Ctrl+K Ctrl+S', 'ctrl+k', 'T U', 'T U V'])).toEqual(
+      new Map([
+        ['G G', 'G'],
+        ['Ctrl+K Ctrl+S', 'Ctrl+K'],
+        ['T U V', 'T U'],
+      ]),
+    );
   });
 
   it('当たったあとは、控えを空にする（3 回目で、もう一度は当たらない）。ほかのキーを挟むと当たらない', () => {
@@ -256,10 +283,10 @@ describe('連続して押すキー（G G）', () => {
       expect(matchesHotkey(h, ['H'])).toBe(false);
       expect(matchesHotkey(h, ['G H'])).toBe(true);
       expect(matchesHotkey(h, ['H'])).toBe(false);
-      // 時間が空けば、ふつうの H
+      // 控えを捨てれば、ふつうの H
       resetHotkeySequence();
       matchesHotkey(key('g'), ['G H']);
-      vi.advanceTimersByTime(1500);
+      resetHotkeySequence();
       expect(matchesHotkey(key('h'), ['H'])).toBe(true);
       // G を押さずに H
       resetHotkeySequence();

@@ -78,7 +78,7 @@ export function matchesMouse(e: MouseEventLike, keys: readonly string[], opts?: 
 
 /**
  * 書かれたホットキーの文字を、イベントから作る文字と同じ形にそろえる（大文字小文字・並び順・Cmd・Control）。読めなければ null。
- * 空白で区切ると、連続して押すキー（`G G`・`Ctrl+K Ctrl+C`。1 つめを押したあと、1 秒以内に次を押す）
+ * 空白で区切ると、連続して押すキー（`G G`・`Ctrl+K Ctrl+C`）
  */
 export function normalizeHotkey(text: string, opts?: HotkeyOptions): string | null {
   const o = resolve(opts);
@@ -123,19 +123,16 @@ function normalizeChord(text: string, o: Resolved): string | null {
   return [...order.filter((m) => mod.has(m)).map((m) => (m === 'Ctrl' ? ctrlName : m)), base].join('+');
 }
 
-// ---- 連続して押すキー（`G G`）。押したキーの控え。1 つめから 1 秒以内に次を押したときだけつながる ----
+// ---- 連続して押すキー（`G G`）。押したキーの控え。時間では切れない ----
 
-/** 連続のキーの、つながる間隔（ms） */
-export const HOTKEY_SEQUENCE_MS = 1000;
-
-type Pressed = { byCode: string; byKey: string | null; at: number };
+type Pressed = { byCode: string; byKey: string | null };
 let pressedLog: Pressed[] = [];
 /** 控えに入れたイベント（同じイベントを、操作ごとに何度も照合するので、1 回だけ入れる） */
 let loggedEvent: KeyEventLike | null = null;
 /** 連続のキーに当たった直後（次のキーで、控えを空にする。同じイベントの照合は、当たったままにする） */
 let clearLogNext = false;
 
-/** 控えを空にする（試験・フォーカスが外れたとき） */
+/** 途中まで押した並びを捨てる（フォーカスの移動・クリック・ウィンドウの切り替えは、このモジュールが呼ぶ） */
 export function resetHotkeySequence(): void {
   pressedLog = [];
   loggedEvent = null;
@@ -149,52 +146,79 @@ function record(e: KeyEventLike, o: Resolved): void {
   const byCode = keyFromEvent(e, o, false);
   // 修飾キーだけ・変換中は、つながりを切らない
   if (byCode === null) return;
-  const now = Date.now();
   if (clearLogNext) {
     pressedLog = [];
     clearLogNext = false;
   }
-  pressedLog = pressedLog.filter((p) => now - p.at <= HOTKEY_SEQUENCE_MS).slice(-7);
-  pressedLog.push({ byCode, byKey: o.letters === 'key-then-code' ? keyFromEvent(e, o, true) : null, at: now });
+  pressedLog = pressedLog.slice(-31);
+  pressedLog.push({ byCode, byKey: o.letters === 'key-then-code' ? keyFromEvent(e, o, true) : null });
   loggedEvent = e;
 }
 
-/** アプリ全体の、連続のキー（`G H`）の一覧。1 回のキー（`H`）より先に当てるために、使う側が登録する */
-let registeredSequences: string[] = [];
+/** アプリで使っているキーの一覧。連続のキーを照合するために、使う側が登録する */
+let registered: readonly string[] = [];
 
 /**
- * アプリで使っているキーのうち、連続のもの（空白を含むもの）を登録する。
- * 登録した連続のキーに、いま押したキーでつながるとき（`G` のあとの `H`）は、同じキーの 1 回のキー（`H`）には当てない。
- * 設定が変わるたびに、全部を渡し直す（空のものは無視する）
+ * アプリで使っているキーを、全部登録する（設定が変わるたびに渡し直す。空のもの・読めないものは無視する）。
+ * 登録した連続のキーの途中（`G H` の `G` のあとの `H`）は、1 回のキー（`H`）には当てない。
+ * 並びの先頭と同じキーがあると（`G` と `G G`）、そのキーが押すたびに動き、連続のキーは動かない
  */
 export function registerHotkeySequences(keys: readonly string[]): void {
-  registeredSequences = keys.filter((k) => k.includes(' '));
+  registered = [...keys];
 }
 
-function tailMatches(w: string): boolean {
-  const parts = w.split(' ');
-  const tail = pressedLog.slice(-parts.length);
-  return tail.length === parts.length && tail.every((p, i) => p.byCode === parts[i] || p.byKey === parts[i]);
+/** 動かない連続のキー → その理由のキー（並びの先頭と同じキー）。照合と、設定の画面の警告が使う */
+export function shadowedHotkeys(keys: readonly string[], opts?: HotkeyOptions): Map<string, string> {
+  const all = new Set(keys.map((k) => normalizeHotkey(k, opts)).filter((k): k is string => k !== null));
+  const out = new Map<string, string>();
+  for (const key of all) {
+    const parts = key.split(' ');
+    for (let n = 1; n < parts.length; n++) {
+      const head = parts.slice(0, n).join(' ');
+      if (all.has(head)) {
+        out.set(key, head);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 控えを順に追って、最後のキーで当たる並び（`hit`）と、途中の並びの長さ（`waiting`）を返す。
+ * 合わなくなったら途中の並びを捨てて、そのキーから照合する
+ */
+function follow(sequences: readonly (readonly string[])[]): { hit: string[]; waiting: number } {
+  const begins = (sequence: readonly string[], keys: readonly Pressed[]): boolean => keys.every((p, i) => p.byCode === sequence[i] || p.byKey === sequence[i]);
+  let pending: Pressed[] = [];
+  let hit: string[] = [];
+  for (const pressed of pressedLog) {
+    let next = [...pending, pressed];
+    if (!sequences.some((s) => s.length >= next.length && begins(s, next))) next = [pressed];
+    hit = sequences.filter((s) => s.length === next.length && begins(s, next)).map((s) => s.join(' '));
+    pending = hit.length === 0 && sequences.some((s) => s.length > next.length && begins(s, next)) ? next : [];
+  }
+  return { hit, waiting: pending.length };
 }
 
 function matches(e: KeyEventLike, keys: readonly string[], o: Resolved, sequences: boolean): boolean {
   if (sequences) record(e, o);
   const want = keys.map((k) => normalizeHotkey(k, o)).filter((k): k is string => k !== null);
   if (want.length === 0) return false;
-  // 連続のキー: 控えの終わりが、このイベントのキー。1 回のキーより先に調べる
+  // 連続のキー。1 回のキーより先に調べる
   if (sequences && loggedEvent === e) {
-    for (const w of want) {
-      if (w.includes(' ') && tailMatches(w)) {
+    const all = [...registered, ...want];
+    if (all.some((k) => k.trim().includes(' '))) {
+      const dead = shadowedHotkeys(all, o);
+      const live = new Set(all.map((k) => normalizeHotkey(k, o)).filter((k): k is string => k !== null && k.includes(' ') && !dead.has(k)));
+      const { hit, waiting } = follow([...live].map((k) => k.split(' ')));
+      if (hit.length > 0) {
         clearLogNext = true;
-        return true;
+        // 並びがそろったキーは、1 回のキーには当てない
+        return want.some((w) => hit.includes(w));
       }
-    }
-  }
-  // 登録した連続のキーにつながるなら、1 回のキーには当てない（`G H` を押したとき、`H` は働かない）
-  if (sequences && loggedEvent === e) {
-    for (const r of registeredSequences) {
-      const n = normalizeHotkey(r, o);
-      if (n !== null && tailMatches(n)) return false;
+      // 並びの途中のキーも1 回のキーには当てない（`G H I` の途中の `H` は、`H` ではない）
+      if (waiting > 1) return false;
     }
   }
   const single = new Set(want.filter((k) => !k.includes(' ')));
@@ -213,6 +237,26 @@ export function matchesHotkey(e: KeyEventLike, keys: readonly string[], opts?: H
 }
 
 const SHOWN: Record<string, string> = { Mod: 'Ctrl', Mouse4: 'マウス戻る', Mouse5: 'マウス進む', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', ' ': 'Space' };
+
+// 途中まで押した並びは、時間ではなく、操作の対象が変わるときに捨てる
+if (typeof window !== 'undefined') {
+  const held = new Set<string>();
+  window.addEventListener('keydown', (e) => held.add(e.code || e.key), true);
+  window.addEventListener('keyup', (e) => held.delete(e.code || e.key), true);
+  window.addEventListener('blur', () => {
+    held.clear();
+    resetHotkeySequence();
+  });
+  window.addEventListener('pointerdown', () => resetHotkeySequence(), true);
+  // キーを押している間のフォーカスの移動は、そのキーによるもの（矢印で項目を移るなど）なので、捨てない
+  window.addEventListener(
+    'focusin',
+    () => {
+      if (held.size === 0) resetHotkeySequence();
+    },
+    true,
+  );
+}
 
 /** 画面に出す形（`Alt+ArrowLeft` → `Alt+←`。`Mod` は `Ctrl`。連続のキーは `G → G`） */
 export function formatHotkey(text: string): string {

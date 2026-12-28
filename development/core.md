@@ -1,6 +1,6 @@
 # core（TypeScript の土台）
 
-最終更新: v0.25.0
+最終更新: v0.26.0
 
 `@3pino/app-kit-web/core/<名前>` で読む。画面の部品（Svelte）は持たない。まとめて読む `@3pino/app-kit-web/core` は、下の表のうち `dropFiles` 以外を出す（個別に読むほうが依存が小さい）。
 
@@ -46,7 +46,7 @@
 
 - `worksWhileTyping(text, { functionKeys?, …HotkeyOptions })`: 入力欄で文字を打っている間に働かせてよいか。Ctrl・Alt・（separate のとき）Meta を含むものは働く。`functionKeys: true` なら F1〜F24 も働く。
 - `HotkeySettings` の `hotkeys`（同じ決まり）と `options`（`mouse`・`escapeCancels`・`labels`・`conflictText`・`sequences`・`search`）。
-- **連続して押すキー**（`G G`・`Ctrl+K Ctrl+C`）: `normalizeHotkey` は空白区切りの連続を扱う。`matchesHotkey` は、直前までに押したキー（この関数が見たイベント。同じイベントは 1 回と数える・押しっぱなしの繰り返しと修飾キーのみの入力は数えない）を 1 秒（`HOTKEY_SEQUENCE_MS`）以内でつないで当てる。当たったあとは控えを空にする（`resetHotkeySequence` でも空にできる）。`matchesIgnoringShift` は連続を見ない。表示は `G → G`。この照合を通すイベントは、使う側で、すべてのキー押しをこの関数に通すこと（読まれなかった押しは控えに入らない）。`findConflicts` は、`G` と `G G` のような「1 回のキーと連続の 1 つめ」も重なりとする。`registerHotkeySequences(keys)` は、アプリで使っているキーのうち連続のものを登録する（設定が変わるたびに、全部を渡し直す）。登録した連続のキーにつながるとき（`G` のあとの `H`）は、同じキーの 1 回のキー（`H`）には当てず、`G H` を先に当てる。`HotkeySettings` の `options.sequences` を真にすると、「＋」で `settings/KeyRecordDialog.svelte` を開き、押したキーを順に並べる。`options.search` を真にすると、一覧の上に、操作の名前・説明・キーで絞る検索欄を出す。`groups` を省くと節を作らず一列に出す。`HotkeyItem` は `description`・`icon` を持てる。`rowExtra`（Snippet）は、操作の行の下に操作ごとの内容を足す（アプリ固有の編集などに使う）。
+- **連続して押すキー**（`G G`・`Ctrl+K Ctrl+C`）: `normalizeHotkey` は空白区切りの連続を扱う。`matchesHotkey` は、押したキー（この関数が見たイベント。同じイベントは 1 回と数える・押しっぱなしの繰り返しと修飾キーのみの入力は数えない）を順につないで当てる。時間では切れない。合わなくなったら途中の並びを捨てて、そのキーから照合する。途中の並びは、クリック・ウィンドウの切り替え・キーを押していないときのフォーカスの移動・キーを記録するダイアログの表示で捨てる（`resetHotkeySequence` でも捨てられる）。`matchesIgnoringShift` は連続を見ない。表示は `G → G`。この照合を通すイベントは、使う側で、すべてのキー押しをこの関数に通すこと（読まれなかった押しは控えに入らない）。`registerHotkeySequences(keys)` には、アプリで使っているキーを全部渡す（設定が変わるたびに渡し直す）。連続のキーの途中（`G H` の `G` のあとの `H`）は、1 回のキー（`H`）には当てない。並びの先頭と同じキーがあるとき（`G` と `G G`、`Ctrl+K` と `Ctrl+K Ctrl+S`）は、そのキーが押すたびに動き、連続のキーは動かない（`shadowedHotkeys` が動かないものを返し、`HotkeySettings` は行に警告を出す）。`HotkeySettings` の `options.sequences` を真にすると、「＋」で `settings/KeyRecordDialog.svelte` を開き、押したキーを順に並べる。`options.search` を真にすると、一覧の上に、操作の名前・説明・キーで絞る検索欄を出す。`groups` を省くと節を作らず一列に出す。`HotkeyItem` は `description`・`icon` を持てる。`rowExtra`（Snippet）は、操作の行の下に操作ごとの内容を足す（アプリ固有の編集などに使う）。
 - **キーを記録するダイアログ**（`settings/KeyRecordDialog.svelte`）: 記録した並び（`children`）と「クリア」「キャンセル」「記録終了」を出す。何をどう記録するかは使う側が決める（`onkeydown`・`onkeyup`・`onreset`）。Enter・Esc だけを押し、ボタンが塗られきってから（0.6 秒）離すと「記録終了」「キャンセル」になる。短く押す・修飾キーと押す・押しながら他のキーを押す場合は、他のキーと同じに使う側へ渡す。
 - `overrideOf` と `removeKey` は、書き方が違っても同じキーとみなす（`['ctrl+t']` と `['Ctrl+T']` は同じ）。
 
