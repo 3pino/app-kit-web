@@ -25,7 +25,7 @@
       reset?: (name: string) => string;
       remove?: (name: string, key: string) => string;
     };
-    /** 連続して押すキー（`G G`）を記録できるか（既定 false）。true のときは、「＋」でダイアログを開き、押したキーを順に並べて見せる。「記録終了」ボタン（Enter の長押しでも）で確定し、「キャンセル」ボタン（Esc の長押しでも）でやめる。時間では確定しない。使う側の照合は core/hotkeys の matchesHotkey */
+    /** 連続して押すキー（`G G`）を記録できるか（既定 false）。true のときは、「＋」でキーを記録するダイアログ（`settings/KeyRecordDialog.svelte`）を開く。時間では確定しない。使う側の照合は core/hotkeys の matchesHotkey */
     sequences?: boolean;
     /** 一覧の上に、操作の名前・説明・キーで絞る検索欄を出すか（既定 false。絞っているあいだは、節をすべて開く） */
     search?: boolean;
@@ -43,13 +43,12 @@
   import X from '@lucide/svelte/icons/x';
   import Divider from '@3pino/ui-kit-web/Divider.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
-  import Modal from '@3pino/ui-kit-web/Modal.svelte';
-  import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import type { Snippet } from 'svelte';
   import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, normalizeHotkey, type HotkeyOptions } from '../core/hotkeys';
+  import KeyRecordDialog from './KeyRecordDialog.svelte';
 
   // 設定の「ホットキー」の画面: 操作ごとに、キーを複数決められる（追加・外す・既定に戻す）。
   // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、使う側が渡す（保存先・既定は、アプリが決める）。
@@ -109,50 +108,13 @@
 
   const sequencesOn = $derived(options?.sequences ?? false);
   const searchOn = $derived(options?.search ?? false);
-  /** Enter・Esc の長押しで、記録を終える・やめるまでの時間（ms） */
-  const HOLD_MS = 600;
 
   /** キーを記録している操作 */
   let recording = $state<string | null>(null);
   /** ここまでに押したキー（連続のキー） */
   let pending = $state<string[]>([]);
-  let holdTimer: ReturnType<typeof setTimeout> | undefined;
-  /** 長押しの判定中の、修飾キーなしの Enter・Esc */
-  let holding = $state<'Enter' | 'Escape' | null>(null);
-  /** 長押しで処理したあと、そのキーを離すまで、記録に入れない */
-  let heldDone = false;
-
-  /**
-   * 長押しで記録を終えたあと、そのキーを離すまでは、元の画面に届けない
-   * （押しっぱなしの繰り返しが、元の画面の Enter・Esc として働いてしまうのを防ぐ）
-   */
-  function swallowUntilKeyUp(key: string): void {
-    const off = (): void => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
-      clearTimeout(guard);
-    };
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key !== key) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    const onKeyUp = (e: KeyboardEvent): void => {
-      if (e.key !== key) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      off();
-    };
-    // 離したことを見逃しても（ウィンドウが外れたなど）、止まらないようにする
-    const guard = setTimeout(off, 10_000);
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('keyup', onKeyUp, true);
-  }
 
   function stop(): void {
-    clearTimeout(holdTimer);
-    holding = null;
-    heldDone = false;
     pending = [];
     recording = null;
   }
@@ -176,57 +138,25 @@
 
   const isPlain = (e: KeyboardEvent): boolean => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
+  /** 連続のキーを記録しないとき: 押したキーで、すぐ確定する */
   function onRecordKey(e: KeyboardEvent): void {
     const id = recording;
     if (!id) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.isComposing || e.keyCode === 229) return;
-    if (!sequencesOn) {
-      if (escapeCancels && e.key === 'Escape' && isPlain(e)) {
-        recording = null;
-        return;
-      }
-      const text = hotkeyFromEvent(e, hotkeys);
-      if (text) take(id, text);
+    if (escapeCancels && e.key === 'Escape' && isPlain(e)) {
+      recording = null;
       return;
     }
-    // 連続のキー: Enter・Esc は、短く押せばキーとして記録し（離したとき）、長く押せば「記録終了」「キャンセル」にする
-    if ((e.key === 'Enter' || e.key === 'Escape') && isPlain(e)) {
-      if (e.repeat || holding !== null || heldDone) return;
-      holding = e.key;
-      holdTimer = setTimeout(() => {
-        heldDone = true;
-        const was = holding;
-        holding = null;
-        if (was) swallowUntilKeyUp(was);
-        if (was === 'Enter') finish();
-        else stop();
-      }, HOLD_MS);
-      return;
-    }
-    // 押しっぱなしの繰り返しは、記録しない
-    if (e.repeat) return;
     const text = hotkeyFromEvent(e, hotkeys);
-    // 修飾キーだけのときは、続けて押すキーを待つ
     if (text) take(id, text);
   }
 
-  function onRecordKeyUp(e: KeyboardEvent): void {
-    if (!recording || !sequencesOn) return;
-    if (e.key !== 'Enter' && e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (heldDone) {
-      heldDone = false;
-      return;
-    }
-    if (holding === e.key) {
-      // 長押しにならなかった: ふつうのキーとして記録する
-      clearTimeout(holdTimer);
-      holding = null;
-      take(recording, e.key);
-    }
+  /** 連続のキー: ダイアログが受けたキーを足す。修飾キーだけのときは、続けて押すキーを待つ */
+  function onSequenceKey(e: KeyboardEvent): void {
+    const text = hotkeyFromEvent(e, hotkeys);
+    if (recording && text) take(recording, text);
   }
 
   function onRecordMouse(e: MouseEvent): void {
@@ -245,27 +175,19 @@
     // 通知の処理は、使う側の状態を書く。この効果の依存にしない
     untrack(() => onrecording?.(on));
     if (!on) {
-      clearTimeout(holdTimer);
-      untrack(() => {
-        pending = [];
-        holding = null;
-        heldDone = false;
-      });
+      untrack(() => (pending = []));
       return;
     }
-    window.addEventListener('keydown', onRecordKey, true);
-    window.addEventListener('keyup', onRecordKeyUp, true);
+    // 連続のキーを記録するときのキーは、ダイアログが受ける
+    const keys = !sequencesOn;
+    if (keys) window.addEventListener('keydown', onRecordKey, true);
     if (mouseOn) window.addEventListener('mouseup', onRecordMouse, true);
     return () => {
-      window.removeEventListener('keydown', onRecordKey, true);
-      window.removeEventListener('keyup', onRecordKeyUp, true);
+      if (keys) window.removeEventListener('keydown', onRecordKey, true);
       if (mouseOn) window.removeEventListener('mouseup', onRecordMouse, true);
     };
   });
-  onDestroy(() => {
-    clearTimeout(holdTimer);
-    onrecording?.(false);
-  });
+  onDestroy(() => onrecording?.(false));
 
   /** 開いている節 */
   let opened = $state<Record<string, boolean>>({});
@@ -346,20 +268,18 @@
 {/snippet}
 
 {#if recording !== null && sequencesOn}
-  <Modal title={`${nameOf(recording)}のキーを記録`} onclose={stop} width={460}>
-    <p class="muted hotkey-rec-help">押したキーが順に並びます。全部押したら「記録終了」を押します（Enter の長押しでも）。やめるときは「キャンセル」（Esc の長押しでも）。</p>
-    <div class="hotkey-rec-seq" role="status" aria-live="polite">
-      {#each pending as chord, i (i)}
-        <kbd class="kbd hotkey-rec-chord">{formatHotkey(chord)}</kbd>
-      {:else}
-        <span class="muted">キーを押してください…</span>
-      {/each}
-    </div>
-    <div class="hotkey-rec-actions">
-      <Button class="hotkey-rec-btn {holding === 'Escape' ? 'hotkey-rec-holding' : ''}" onclick={stop}>キャンセル</Button>
-      <Button class="hotkey-rec-btn {holding === 'Enter' ? 'hotkey-rec-holding' : ''}" variant="primary" disabled={pending.length === 0} onclick={finish}>記録終了</Button>
-    </div>
-  </Modal>
+  <KeyRecordDialog
+    title={`${nameOf(recording)}のキーを記録`}
+    empty={pending.length === 0}
+    onkeydown={onSequenceKey}
+    onfinish={finish}
+    oncancel={stop}
+    onreset={() => (pending = [])}
+  >
+    {#each pending as chord, i (i)}
+      <kbd class="kbd hotkey-rec-chord">{formatHotkey(chord)}</kbd>
+    {/each}
+  </KeyRecordDialog>
 {/if}
 
 {#if searchOn}
@@ -460,45 +380,6 @@
   }
   .hotkey-remove:hover {
     opacity: 1;
-  }
-  .hotkey-rec-help {
-    margin: 0 0 var(--space-3);
-    font-size: var(--fs-sm);
-  }
-  .hotkey-rec-seq {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 2.4em;
-    padding: var(--space-2);
-    border: 1px solid var(--border, currentColor);
-    border-radius: var(--radius-md, 6px);
-  }
-  .hotkey-rec-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-  }
-  /* Enter・Esc を長押ししている間、対応するボタンが左から徐々に明るくなる（押し続ける時間は HOLD_MS） */
-  .hotkey-rec-actions :global(.hotkey-rec-btn) {
-    position: relative;
-    overflow: hidden;
-  }
-  .hotkey-rec-actions :global(.hotkey-rec-holding)::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 0;
-    background: color-mix(in oklab, #fff 38%, transparent);
-    pointer-events: none;
-    animation: hotkey-rec-fill 600ms linear forwards;
-  }
-  @keyframes hotkey-rec-fill {
-    to {
-      width: 100%;
-    }
   }
   .hotkey-none,
   .hotkey-recording {
