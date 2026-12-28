@@ -1,13 +1,13 @@
 # @3pino/app-kit-web
 
-最終更新: v0.24.0
+最終更新: v0.25.0
 
 3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。使っているアプリと、他の共通パッケージとの分担は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md)。
 
 - **`@3pino/app-kit-web/core`（と `core/<名前>`）**: 画面に依らない TypeScript。Svelte の部品は持たない。一覧と各モジュールの役目は [development/core.md](development/core.md)。
 - **`@3pino/app-kit-web/shell`**: 画面の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）・タブのあるアプリの状態 `TabUi`・App.svelte の起動処理 `startAppShell()` と、部品 `shell/Toasts.svelte`・`shell/ConfirmDialog.svelte`。[development/shell.md](development/shell.md)。
 - **`@3pino/app-kit-web/updater`**: アップデートの状態を管理する `Updater`・判定（`updateCheck`）・状態の型と、部品 `updater/UpdateSettings.svelte`（`<UpdateSettings {updater} appName="…" notify={…} />`。設定の「バージョン」の行と更新の操作。Section で包むのは置く側）。仕組みへのインターフェースは `UpdateBackend`。GitHub のリリースと Tauri の updater を使うアプリは、`createGithubUpdateBackend({ repo: 'owner/name' })` か `createGithubUpdater({ repo: 'owner/name' })` で作れる（`@tauri-apps/plugin-updater`・`plugin-process`・`plugin-opener` を使う。Android は 3pino/tauri-kit の `apk-updater` を呼び、GitHub の API に接続できないときと上限（403・429）のときは `latest_tag` でタグを読む）。裏の確認 `startUpdateWatch`（起動時・6 時間おき・前回から 1 時間以上たって画面に戻ったときに確認し、同じ版は 1 回のみ `notify(version)` で通知する。保存キーは `keyPrefix` から作る）は、使うアプリが自分で呼ぶ。更新で保存して終了し、元の状態に戻す方法は、下の「更新のときの終了と復元」。
-- **`@3pino/app-kit-web/settings`**: 設定の 1 項目の部品（`settings/SettingsField.svelte`）と、項目の型（`SettingBinding`・`SettingControl`）。`select` の項目は ui-kit-web の `Select`（Android では欄の近くに開くメニュー）で表示する。読み書きはアプリが渡す。ホットキーの画面（`settings/HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））は、操作の一覧・いまのキー・保存を props で受ける（規則は `core/hotkeyBook`）。
+- **`@3pino/app-kit-web/settings`**: 設定の 1 項目の部品（`settings/SettingsField.svelte`）と、項目の型（`SettingBinding`・`SettingControl`）。`select` の項目は ui-kit-web の `Select`（Android では欄の近くに開くメニュー）で表示する。読み書きはアプリが渡す。ホットキーの画面（`settings/HotkeySettings.svelte`。節の折りたたみ（`groups` を渡したとき）・キーの記録（マウスの戻る／進むも。`options` で変えられる）・外す・既定に戻す・重なりの警告・行への追加（`rowExtra`））は、操作の一覧・いまのキー・保存を props で受ける（規則は `core/hotkeyBook`）。キーを記録するダイアログは `settings/KeyRecordDialog.svelte`。
 - **`@3pino/app-kit-web/android`**: Android の権限の確認と「修正」（3pino/tauri-kit の `tauri-plugin-shizuku` を呼ぶ `shizuku`・`shizukuBackend`、表示する文の `SHIZUKU_TEXT`・`fixErrorText`）。足りない設定は、設定画面へ案内せずに Shizuku で付ける。画面は `android/SettingChecks.svelte`（`<SettingChecks items={[{ id: 'battery', name: '電池の最適化の対象外' }]} notify={…} />`。「Android の権限」の行を押すと項目ごとの確認が開き、不足があれば「修正」を表示する。開いたとき・アプリに戻ったとき・項目が変わったときに確認し直す。`reveal` を付けると、不足があるときは項目を開いて表示する）。画面を別のプロセスで動かすアプリは、`backend` に自分の経路（`SettingsBackend`）を渡す。使っている機能に必要な権限の監視は `android/permissionWatch` の `startPermissionWatch`（不足をナビの印などに使う。同じ一覧を Pinohub に渡し、アプリを開いていない間は Pinohub が通知する）。
 - **`@3pino/app-kit-web/pinohub`**: Pinohub の状態の購読（`watchPinohubServer`）と、画面の中央に出す接続の状態の部品 `pinohub/ConnectionState.svelte`（3pino/tauri-kit の `tauri-plugin-pinohub` を呼ぶ）。[development/pinohub.md](development/pinohub.md)。
 - **`@3pino/app-kit-web/dev`**: 開発者 CLI の WebView 側（`captureDom`・`startDevCliBridge`）。`mobile` を渡さないアプリは非対応を返す。
@@ -20,7 +20,7 @@ Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`�
 
 ソースのまま配ります（ビルド済みの JS は出しません）。取り込む側の Vite が、TypeScript と Svelte を変換します。
 
-- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.24.0"` のようにタグで固定する。
+- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.25.0"` のようにタグで固定する。
 - 依存（peer）: `@3pino/design-system`（見た目）・`@3pino/ui-kit-web`（部品と gesture）・`@lucide/svelte`・`svelte` ^5.57。`@tauri-apps/api` と `@tauri-apps/plugin-*`（`fs`・`opener`・`process`・`updater`）は、使う機能があるときのみ（任意）。
 - 取り込むときは、アプリの `vite.config.ts` の `optimizeDeps.exclude` に入れる（事前バンドルは JS のみを想定するため）。
 - 試験の vitest で `vi.mock` を効かせるなら、`server.deps.inline` に入れる。

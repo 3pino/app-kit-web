@@ -281,8 +281,8 @@ describe('HotkeySettings: sequences・search', () => {
   const dialog = (): HTMLElement | null => document.querySelector('[role="dialog"]');
   const seq = (): string[] => [...document.querySelectorAll('.hotkey-rec-chord')].map((e) => e.textContent?.trim() ?? '');
   const btn = (text: string): HTMLButtonElement => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim() === text)!;
-  const keyup = (k: string): void => {
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true }));
+  const keyup = (k: string, code = k): void => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: k, code, bubbles: true, cancelable: true }));
   };
   async function open(label: string): Promise<void> {
     document.querySelector<HTMLElement>('.hotkey-group-toggle')!.click();
@@ -336,40 +336,34 @@ describe('HotkeySettings: sequences・search', () => {
     expect(spy.add).not.toHaveBeenCalled();
   });
 
-  it('sequences: Enter・Esc は、短く押せばキーとして記録し、長押し（0.6 秒）で「記録終了」「キャンセル」になる', async () => {
+  it('sequences: Enter・Esc は、短く押せばキーとして記録し、長押し（0.6 秒）して離すと「記録終了」「キャンセル」になる', async () => {
     vi.useFakeTimers();
     try {
       const { spy } = mountWith({ sequences: true });
       await open('新規');
       press('k');
+      keyup('k', 'KeyK');
       // 短い Enter: キー Enter として足す
       press('Enter', 'Enter');
       vi.advanceTimersByTime(100);
       keyup('Enter');
       await flush();
       expect(seq()).toEqual(['K', 'Enter']);
-      // 長い Enter: 確定（押している間は、「記録終了」が左から明るくなるアニメーション。離せば止まる）
+      // 長い Enter: 押している間は、「記録終了」が左から塗られる。塗られきってから離すと確定する
       press('Enter', 'Enter');
       await flush();
-      const buttons = [...document.querySelectorAll('.hotkey-rec-btn')];
-      expect(buttons.map((b) => b.classList.contains('hotkey-rec-holding'))).toEqual([false, true]);
+      const buttons = [...document.querySelectorAll('.key-rec-btn')];
+      expect(buttons.map((b) => b.classList.contains('key-rec-holding'))).toEqual([false, true]);
       for (let i = 0; i < 5; i++) {
         vi.advanceTimersByTime(150);
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', repeat: true, bubbles: true, cancelable: true }));
       }
       await flush();
+      expect(spy.add).not.toHaveBeenCalled();
+      keyup('Enter');
+      await flush();
       expect(spy.add).toHaveBeenCalledWith('new', 'K Enter');
       expect(dialog()).toBeNull();
-      // 記録を終えたあと、キーを離すまでは、元の画面に Enter を届けない（離したあとは届く）
-      const reached: string[] = [];
-      const spyKey = (e: KeyboardEvent): number => reached.push(e.type + ':' + e.key);
-      document.addEventListener('keydown', spyKey);
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', repeat: true, bubbles: true, cancelable: true }));
-      expect(reached).toEqual([]);
-      keyup('Enter');
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
-      expect(reached).toEqual(['keydown:Enter']);
-      document.removeEventListener('keydown', spyKey);
       // 長い Esc: キャンセル（短い Esc は、キーとして足す）
       document.querySelector<HTMLElement>('button[aria-label="新規のキーを追加"]')!.click();
       await flush();
@@ -380,9 +374,32 @@ describe('HotkeySettings: sequences・search', () => {
       expect(seq()).toEqual(['Esc']);
       press('Escape', 'Escape');
       vi.advanceTimersByTime(700);
+      keyup('Escape');
       await flush();
       expect(dialog()).toBeNull();
       expect(spy.add).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sequences: Enter・Esc も、押しながら他のキーを押せる（長く押したあとでも）。無ければ、何も失われない', async () => {
+    vi.useFakeTimers();
+    try {
+      const { spy } = mountWith({ sequences: true });
+      await open('新規');
+      press('Enter', 'Enter');
+      vi.advanceTimersByTime(2000);
+      press('g');
+      keyup('Enter');
+      await flush();
+      expect(dialog()).not.toBeNull();
+      expect(seq()).toEqual(['Enter', 'G']);
+      btn('クリア').click();
+      await flush();
+      expect(seq()).toEqual([]);
+      expect(btn('記録終了').disabled).toBe(true);
+      expect(spy.add).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
