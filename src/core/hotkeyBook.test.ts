@@ -76,7 +76,7 @@ describe('HotkeyOptions を渡したとき（アプリの決まり）', () => {
 });
 
 describe('連続のキー（G G）の重なり', () => {
-  it('1 回のキーが、連続のキーの 1 つめと同じなら重なり。連続のキー同士は、同じ 1 つめでも重なりとしない。同じ連続は重なり', () => {
+  it('同じ連続は重なり。1 つめが同じだけのものと1 回のキーは重なりとしない（動かない方は shadowedHotkeys で出す）', () => {
     const cs: HotkeyCommand[] = [
       { id: 'a', defaults: ['G'] },
       { id: 'b', defaults: ['g g'] },
@@ -85,7 +85,7 @@ describe('連続のキー（G G）の重なり', () => {
       { id: 'e', defaults: ['X Y'] },
     ];
     const c = findConflicts(cs, {});
-    expect(c.get('G')).toEqual(['a', 'b', 'c']);
+    expect(c.get('G')).toBeUndefined();
     expect(c.get('G G')).toBeUndefined();
     expect(c.get('X Y')).toEqual(['d', 'e']);
   });

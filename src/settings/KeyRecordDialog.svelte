@@ -7,6 +7,7 @@
   import { onMount, type Snippet } from 'svelte';
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import { resetHotkeySequence } from '../core/hotkeys';
 
   // キーを記録するダイアログ: 記録した並びと、「クリア」「キャンセル」「記録終了」。
   // 何を記録して、どう並べるかは、使う側が決める（押した・離したを onkeydown・onkeyup で受け取り、children で並びを描く）。
@@ -121,6 +122,8 @@
   }
 
   onMount(() => {
+    // 押しかけの並びは、ダイアログを開いたら続けない
+    resetHotkeySequence();
     window.addEventListener('keydown', handleDown, true);
     window.addEventListener('keyup', handleUp, true);
     window.addEventListener('blur', handleBlur);

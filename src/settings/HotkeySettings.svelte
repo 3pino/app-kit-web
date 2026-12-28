@@ -47,7 +47,7 @@
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import type { Snippet } from 'svelte';
-  import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, normalizeHotkey, type HotkeyOptions } from '../core/hotkeys';
+  import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, normalizeHotkey, shadowedHotkeys, type HotkeyOptions } from '../core/hotkeys';
   import KeyRecordDialog from './KeyRecordDialog.svelte';
 
   // 設定の「ホットキー」の画面: 操作ごとに、キーを複数決められる（追加・外す・既定に戻す）。
@@ -206,6 +206,15 @@
   );
   const nameOf = (id: string): string => allNames?.(id) ?? commands.find((c) => c.id === id)?.name ?? id;
 
+  /** 連続のキーのうち、並びの先頭と同じキーがあって動かないもの（警告に出す） */
+  const dead = $derived(shadowedHotkeys(commands.flatMap((c) => keys(c.id)), hotkeys));
+  function deadOf(id: string): { key: string; short: string }[] {
+    return keys(id).flatMap((key) => {
+      const short = dead.get(normalizeHotkey(key, hotkeys) ?? '');
+      return short === undefined ? [] : [{ key, short }];
+    });
+  }
+
   /** その操作のキーのうち、他の操作とも重なっているもの（警告に出す） */
   function clashesOf(id: string): { key: string; names: string[] }[] {
     const out: { key: string; names: string[] }[] = [];
@@ -263,6 +272,9 @@
     {#if clash.length > 0}
       <StatusLine kind="warn" icon={TriangleAlert} class="hotkey-conflict">{conflictTextOf(clash)}</StatusLine>
     {/if}
+    {#each deadOf(c.id) as d (d.key)}
+      <StatusLine kind="warn" icon={TriangleAlert} class="hotkey-conflict">{formatHotkey(d.key)} は、{formatHotkey(d.short)} があるため動きません</StatusLine>
+    {/each}
     {@render rowExtra?.(c)}
   </div>
 {/snippet}

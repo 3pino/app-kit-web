@@ -118,6 +118,16 @@ describe('HotkeySettings', () => {
     expect(spy.add).toHaveBeenCalledWith('close', 'Mouse5');
   });
 
+  it('並びの先頭と同じキーがある連続のキーは、その行に「動きません」と警告する', async () => {
+    setup({ keys: (id: string) => ({ new: ['G'], close: ['G G', 'T U'] })[id as 'new'] ?? [] });
+    toggles()[0].click();
+    await flush();
+    const text = (id: string) => document.querySelector(`[data-command="${id}"]`)!.textContent!;
+    expect(text('close')).toContain('G → G は、G があるため動きません');
+    expect(text('close')).not.toContain('T → U は');
+    expect(text('new')).not.toContain('動きません');
+  });
+
   it('同じキーが重なっていれば、双方の行に警告を出す。画面に出さない操作の名前は allNames で引く', async () => {
     setup({
       conflicts: new Map([['Ctrl+W', ['close', 'hidden']]]),
