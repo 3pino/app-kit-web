@@ -1,6 +1,6 @@
 # @3pino/app-kit-web
 
-最終更新: v0.26.0
+最終更新: v0.27.0
 
 3pino のアプリの土台（Svelte 5 / TypeScript）。プラットフォームの判定・ストレージ・Tauri のプラグインの呼び出し・画面の戻る操作・トースト・確認など、どのアプリでも同じ部分を置きます。使っているアプリと、他の共通パッケージとの分担は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md)。
 
@@ -11,7 +11,7 @@
 - **`@3pino/app-kit-web/android`**: Android の権限の確認と「修正」（3pino/tauri-kit の `tauri-plugin-shizuku` を呼ぶ `shizuku`・`shizukuBackend`、表示する文の `SHIZUKU_TEXT`・`fixErrorText`）。足りない設定は、設定画面へ案内せずに Shizuku で付ける。画面は `android/SettingChecks.svelte`（`<SettingChecks items={[{ id: 'battery', name: '電池の最適化の対象外' }]} notify={…} />`。「Android の権限」の行を押すと項目ごとの確認が開き、不足があれば「修正」を表示する。開いたとき・アプリに戻ったとき・項目が変わったときに確認し直す。`reveal` を付けると、不足があるときは項目を開いて表示する）。画面を別のプロセスで動かすアプリは、`backend` に自分の経路（`SettingsBackend`）を渡す。使っている機能に必要な権限の監視は `android/permissionWatch` の `startPermissionWatch`（不足をナビの印などに使う。同じ一覧を Pinohub に渡し、アプリを開いていない間は Pinohub が通知する）。
 - **`@3pino/app-kit-web/pinohub`**: Pinohub の状態の購読（`watchPinohubServer`）と、画面の中央に出す接続の状態の部品 `pinohub/ConnectionState.svelte`（3pino/tauri-kit の `tauri-plugin-pinohub` を呼ぶ）。[development/pinohub.md](development/pinohub.md)。
 - **`@3pino/app-kit-web/dev`**: 開発者 CLI の WebView 側（`captureDom`・`startDevCliBridge`）。`mobile` を渡さないアプリは非対応を返す。
-- **`@3pino/app-kit-web/diag`**: 診断ログの WebView 記録と画面（3pino/tauri-kit v0.12.0 以降の `tauri-plugin-diag` を呼ぶ）。`installDiagCapture()` で `console.info/warn/error`・未捕捉エラー・ライフサイクルを記録し（元の `console` の動作は変えず、再帰と大量出力を抑止し、エラー・`hidden`・`freeze`・`pagehide` は即座に送信）、`mode: 'allowlist'` で本文を記録しない運用にも対応します。`full` では `console` とエラーの本文を記録するので、設定やデータの中身を `console` に出さないでください（JSON の解析の例外が引用する部分のみ、伏せて記録します）。画面は `diag/DiagnosticsRow.svelte`（設定の「アプリについて」に置く行）と `diag/DiagnosticsPage.svelte`（`ui-kit-web` の `Page` を使用。プレビュー・`サーバーに送信`・`共有`/`保存`・`コピー`・削除確認・WebView 文脈の `context`・アプリ固有行の `extra` スロット）。`サーバーに送信` はサーバーが `reports: true` を返し接続できるときのみ表示し、確認が 8 秒で返らないときはサーバー無しとして扱います。確認中も`共有`/`保存`・`コピー`は押せます（`サーバーに送信`は行の最後に現れるので、他のボタンは動きません）。レポート本文の上限は `tauri-plugin-diag` 側で 384 KiB（UTF-16 で 40 万文字未満）に揃えているため、`コピー` は常に表示されます。画面遷移に `watchSubSlide` と `backNav` を使うアプリでは、サブ画面を開いている間を戻る操作の段数に含めてください。
+- **`@3pino/app-kit-web/diag`**: 診断ログの WebView 記録と画面（3pino/tauri-kit v0.12.0 以降の `tauri-plugin-diag` を呼ぶ）。`installDiagCapture()` で `console.info/warn/error`・未捕捉エラー・ライフサイクルを記録し（元の `console` の動作は変えず、再帰と大量出力を抑止し、エラー・`hidden`・`freeze`・`pagehide` は即座に送信）、`mode: 'allowlist'` で本文を記録しない運用にも対応します。`full` では `console` とエラーの本文を記録するので、設定やデータの中身を `console` に出さないでください（JSON の解析の例外が引用する部分のみ、伏せて記録します）。画面は `diag/DiagnosticsRow.svelte`（設定の「アプリについて」に置く行）と `diag/DiagnosticsPage.svelte`（`ui-kit-web` の `Page` を使用。`作成`・プレビュー・`サーバーに送信`・`共有`/`保存`・`コピー`・削除確認・WebView 文脈の `context`・アプリ固有行の `extra` スロット）。`サーバーに送信` はサーバーが `reports: true` を返し接続できるときのみ表示し、確認が 8 秒で返らないときはサーバー無しとして扱います。確認中も`共有`/`保存`・`コピー`は押せます（`サーバーに送信`は行の最後に現れるので、他のボタンは動きません）。レポートは`作成`を押したときにのみ作ります（開いただけでは作りません）。削除は、開いた直後も、作成中もできます（作成中のレポートは捨てます）。コンポーネントの `refresh()` は、作ってあるレポートを再作成します（まだ無ければ何もしません）。レポート本文の上限は `tauri-plugin-diag` 側で 384 KiB（UTF-16 で 40 万文字未満）に揃えているため、`コピー` は常に表示されます。画面遷移に `watchSubSlide` と `backNav` を使うアプリでは、サブ画面を開いている間を戻る操作の段数に含めてください。
 - **`@3pino/app-kit-web/testing/<名前>`**: アプリの試験で使う走査。[development/core.md](development/core.md#試験の道具testing)。
 
 Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`・単一インスタンス・デバイスの事実の注入など）は、[3pino/tauri-kit](https://github.com/3pino/tauri-kit)。tauri-kit に足すときの注意は、works の [docs/packages.md](https://github.com/3pino/works/blob/main/docs/packages.md#tauri-kit-に足すときの注意)。
@@ -20,7 +20,7 @@ Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`�
 
 ソースのまま配ります（ビルド済みの JS は出しません）。取り込む側の Vite が、TypeScript と Svelte を変換します。
 
-- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.26.0"` のようにタグで固定する。
+- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.27.0"` のようにタグで固定する。
 - 依存（peer）: `@3pino/design-system`（見た目）・`@3pino/ui-kit-web`（部品と gesture）・`@lucide/svelte`・`svelte` ^5.57。`@tauri-apps/api` と `@tauri-apps/plugin-*`（`fs`・`opener`・`process`・`updater`）は、使う機能があるときのみ（任意）。
 - 取り込むときは、アプリの `vite.config.ts` の `optimizeDeps.exclude` に入れる（事前バンドルは JS のみを想定するため）。
 - 試験の vitest で `vi.mock` を効かせるなら、`server.deps.inline` に入れる。

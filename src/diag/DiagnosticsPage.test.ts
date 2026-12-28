@@ -51,6 +51,14 @@ const button = (label: string): HTMLButtonElement | undefined =>
     (b) => (b.textContent ?? '').includes(label) || b.getAttribute('aria-label') === label,
   );
 
+/** Mounts the page and asks for the report. */
+function create(props: Record<string, unknown>) {
+  const page = mount(DiagnosticsPage, { target: document.body, props });
+  flushSync();
+  button('作成')!.click();
+  return page;
+}
+
 describe('DiagnosticsRow', () => {
   it('renders unified label and calls onclick', () => {
     const onclick = vi.fn();
@@ -63,6 +71,58 @@ describe('DiagnosticsRow', () => {
 });
 
 describe('DiagnosticsPage', () => {
+  it('builds nothing on opening, and the logs can be deleted at once', async () => {
+    const backend = makeBackend();
+    const page = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
+    instance = page;
+    flushSync();
+    // What the app adds does not start a build either
+    await page.refresh();
+    expect(backend.build).not.toHaveBeenCalled();
+    expect(button('保存')?.disabled).toBe(true);
+    expect(button('コピー')?.disabled).toBe(true);
+
+    button('診断ログを削除')!.click();
+    flushSync();
+    button('削除')!.click();
+    await vi.waitFor(() => expect(backend.clear).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(backend.build).not.toHaveBeenCalled();
+  });
+
+  it('deletes while the report is being built, and drops that report', async () => {
+    const resolves: Array<(r: DiagReportPreview) => void> = [];
+    const backend = makeBackend({
+      build: vi.fn(() => new Promise<DiagReportPreview>((resolve) => resolves.push(resolve))),
+    });
+    const notify = vi.fn();
+    instance = create({ backend, android: false, notify });
+    await vi.waitFor(() => expect(backend.build).toHaveBeenCalledTimes(1));
+    flushSync();
+    expect(button('作成')?.disabled).toBe(true);
+
+    expect(button('診断ログを削除')?.disabled).toBe(false);
+    button('診断ログを削除')!.click();
+    flushSync();
+    button('削除')!.click();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('削除しました'));
+    expect(backend.clear).toHaveBeenCalledTimes(1);
+    flushSync();
+    expect(document.querySelector('.diag-progress')).toBeNull();
+
+    // The next build waits for the dropped one, which shows nothing
+    button('作成')!.click();
+    await Promise.resolve();
+    expect(backend.build).toHaveBeenCalledTimes(1);
+    resolves[0]!({ ...sampleReport, text: 'the deleted logs' });
+    await vi.waitFor(() => expect(backend.build).toHaveBeenCalledTimes(2));
+    flushSync();
+    expect(document.body.textContent).not.toContain('the deleted logs');
+    expect(document.querySelector('.diag-progress')).not.toBeNull();
+    resolves[1]!(sampleReport);
+    await vi.waitFor(() => expect(document.querySelector('.diag-preview')?.textContent).toBe(sampleReport.text));
+  });
+
   it('allows saving while serverStatus is pending, and adds the upload button after the others', async () => {
     let resolveStatus!: (s: DiagServerStatus) => void;
     const backend = makeBackend({
@@ -75,7 +135,7 @@ describe('DiagnosticsPage', () => {
     });
     const context = () => [['chat', 'connected']] as [string, string][];
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, context, notify } });
+    instance = create({ backend, android: false, context, notify });
 
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
     flushSync();
@@ -112,7 +172,7 @@ describe('DiagnosticsPage', () => {
       build: vi.fn(async () => bigReport),
       serverStatus: vi.fn(async () => ({ configured: true, supported: false, offline: false })),
     });
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
+    instance = create({ backend, android: false });
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
     await vi.waitFor(() => expect(button('サーバーに送信')).toBeUndefined());
     expect(button('保存')?.disabled).toBe(false);
@@ -126,7 +186,7 @@ describe('DiagnosticsPage', () => {
       const backend = makeBackend({
         serverStatus: vi.fn(() => new Promise<DiagServerStatus>(() => {})),
       });
-      instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false } });
+      instance = create({ backend, android: false });
       await vi.advanceTimersByTimeAsync(0);
       flushSync();
       expect(button('保存')?.disabled).toBe(false);
@@ -141,7 +201,7 @@ describe('DiagnosticsPage', () => {
     }
   });
 
-  it('auto-refreshes when send returns report_expired', async () => {
+  it('builds again when send returns report_expired', async () => {
     const build = vi
       .fn<() => Promise<DiagReportPreview>>()
       .mockResolvedValueOnce(sampleReport)
@@ -153,7 +213,7 @@ describe('DiagnosticsPage', () => {
       }),
     });
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = create({ backend, android: false, notify });
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
 
     button('サーバーに送信')!.click();
@@ -161,18 +221,19 @@ describe('DiagnosticsPage', () => {
     await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(2));
   });
 
-  it('shows single error row with retry on build failure without duplicate toast', async () => {
+  it('shows a single error line on build failure without a toast, and creates again', async () => {
     const build = vi
       .fn<() => Promise<DiagReportPreview>>()
       .mockRejectedValueOnce(new Error('disk error'))
       .mockResolvedValueOnce(sampleReport);
     const backend = makeBackend({ build });
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = create({ backend, android: false, notify });
     await vi.waitFor(() => expect(document.body.textContent).toContain('作成できませんでした'));
     expect(notify).not.toHaveBeenCalled();
 
-    button('再試行')!.click();
+    flushSync();
+    button('作成')!.click();
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
     expect(build).toHaveBeenCalledTimes(2);
   });
@@ -186,7 +247,7 @@ describe('DiagnosticsPage', () => {
         }),
     );
     const backend = makeBackend({ send });
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: true } });
+    instance = create({ backend, android: true });
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
     flushSync();
     expect(button('共有')).toBeDefined();
@@ -213,7 +274,7 @@ describe('DiagnosticsPage', () => {
     );
     const notify = vi.fn();
     const backend = makeBackend({ send });
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = create({ backend, android: false, notify });
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
 
     button('サーバーに送信')!.click();
@@ -229,7 +290,7 @@ describe('DiagnosticsPage', () => {
   it('shows delete confirmation modal and clears logs on confirm', async () => {
     const backend = makeBackend();
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = create({ backend, android: false, notify });
     await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
 
     button('診断ログを削除')!.click();
@@ -239,6 +300,10 @@ describe('DiagnosticsPage', () => {
     button('削除')!.click();
     await vi.waitFor(() => expect(backend.clear).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('削除しました'));
+    flushSync();
+    // The deleted report is gone, and none is built again by itself
+    expect(document.querySelector('.diag-preview')).toBeNull();
+    expect(backend.build).toHaveBeenCalledTimes(1);
   });
 
   it('closes only the delete confirmation on back', async () => {
@@ -250,7 +315,7 @@ describe('DiagnosticsPage', () => {
     try {
       const backend = makeBackend();
       const onback = vi.fn();
-      instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, onback } });
+      instance = create({ backend, android: false, onback });
       await vi.waitFor(() => expect(document.querySelector('.diag-preview')).not.toBeNull());
       expect(layers).toHaveLength(0);
 
@@ -276,7 +341,7 @@ describe('DiagnosticsPage', () => {
       }),
     });
     const notify = vi.fn();
-    instance = mount(DiagnosticsPage, { target: document.body, props: { backend, android: false, notify } });
+    instance = create({ backend, android: false, notify });
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));
     button('サーバーに送信')!.click();
     await vi.waitFor(() =>
