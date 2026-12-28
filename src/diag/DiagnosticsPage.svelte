@@ -1,6 +1,7 @@
 <script lang="ts">
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import FileText from '@lucide/svelte/icons/file-text';
   import Send from '@lucide/svelte/icons/send';
   import Share2 from '@lucide/svelte/icons/share-2';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -58,6 +59,9 @@
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+  // What is built while the logs are deleted is dropped
+  let generation = 0;
+  let lastBuild: Promise<unknown> = Promise.resolve();
 
   function stopPolling(): void {
     if (pollTimer !== null) {
@@ -77,9 +81,16 @@
     return raw.map((item) => (Array.isArray(item) ? { key: item[0], value: item[1] } : item));
   }
 
-  /** Rebuilds the report preview and refreshes server upload availability. */
+  /** Builds the report shown once more (so that it has what the app added); nothing until one was created. */
   export async function refresh(): Promise<void> {
+    if (preview !== null) await create();
+  }
+
+  /** Builds the report preview and asks whether the server takes it. */
+  async function create(): Promise<void> {
     if (building || sending || clearing) return;
+    const mine = generation;
+    const dropped = () => destroyed || mine !== generation;
     building = true;
     statusLoading = true;
     buildFailed = false;
@@ -110,7 +121,7 @@
       void backend
         .progress()
         .then((p) => {
-          if (!destroyed && building) progress = p;
+          if (!dropped() && building) progress = p;
         })
         .catch(() => {});
     }, 250);
@@ -123,18 +134,21 @@
           // Context upload failure should not block building the diagnostic report.
         }
       }
-      const built = await backend.build();
-      if (!destroyed) {
+      // One build at a time: a dropped one ending after a new one would leave its report as the one to send
+      const next = lastBuild.then(() => backend.build());
+      lastBuild = next.catch(() => {});
+      const built = await next;
+      if (!dropped()) {
         preview = built;
       }
     } catch {
-      if (!destroyed) {
+      if (!dropped()) {
         preview = null;
         buildFailed = true;
       }
     } finally {
-      stopPolling();
-      if (!destroyed) {
+      if (!dropped()) {
+        stopPolling();
         building = false;
         progress = { active: false, percent: null, label: '' };
       }
@@ -206,7 +220,12 @@
 
   async function clearLogs(): Promise<void> {
     confirmOpen = false;
-    if (clearing || building || sending) return;
+    if (clearing || sending || exporting) return;
+    generation++;
+    stopPolling();
+    building = false;
+    buildFailed = false;
+    progress = { active: false, percent: null, label: '' };
     clearing = true;
     try {
       await backend.clear();
@@ -219,13 +238,10 @@
     } finally {
       if (!destroyed) clearing = false;
     }
-    if (!destroyed) {
-      await refresh();
-    }
   }
 
+  // Nothing is built until asked for: opening the page to delete the logs must not wait
   onMount(() => {
-    void refresh();
     return () => {
       destroyed = true;
       stopPolling();
@@ -238,7 +254,7 @@
   {#snippet actions()}
     <IconButton
       label="診断ログを削除"
-      disabled={busy}
+      disabled={sending || exporting || clearing}
       onclick={() => {
         confirmOpen = true;
       }}
@@ -250,8 +266,17 @@
   <div class="diag-content">
     <div class="diag-actions">
       <Button
+        class="diag-create"
+        variant={preview === null ? 'primary' : 'default'}
+        icon={FileText}
+        disabled={busy}
+        onclick={() => void create()}
+      >
+        作成
+      </Button>
+      <Button
         class="diag-export"
-        variant={canSend || statusLoading ? 'default' : 'primary'}
+        variant={preview === null || canSend || statusLoading ? 'default' : 'primary'}
         icon={android ? Share2 : Download}
         disabled={exportDisabled}
         onclick={() => void exportReport()}
@@ -296,10 +321,7 @@
         ></progress>
       </div>
     {:else if buildFailed}
-      <div class="diag-error-row">
-        <StatusLine kind="error">作成できませんでした</StatusLine>
-        <Button class="diag-retry" onclick={() => void refresh()}>再試行</Button>
-      </div>
+      <StatusLine kind="error">作成できませんでした</StatusLine>
     {:else if preview}
       <div class="diag-preview-card">
         <div class="diag-preview-head">
@@ -376,12 +398,6 @@
     width: 100%;
     height: 6px;
     accent-color: var(--accent);
-  }
-  .diag-error-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-4);
   }
   .diag-preview-card {
     background: var(--surface);
