@@ -83,6 +83,18 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
     expect(button('修正')).toBeUndefined();
   });
 
+  it('修正しているあいだは、ボタンが「修正中」で押せない', async () => {
+    const backend: SettingsBackend = {
+      check: vi.fn(async () => result('ready', { battery: false, notifications: true })),
+      fix: vi.fn(() => new Promise<ChecksResult>(() => {})),
+      openShizuku: vi.fn(),
+    };
+    await setup(backend);
+    button('修正')!.click();
+    flushSync();
+    expect(button('修正中')!.disabled).toBe(true);
+  });
+
   it('shows explanation and open button when Shizuku is not running', async () => {
     const openShizuku = vi.fn(async () => true);
     const backend: SettingsBackend = {

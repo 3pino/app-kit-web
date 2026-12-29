@@ -132,7 +132,7 @@
       <StatusLine kind="warn">{SHIZUKU_TEXT[shizukuState]}</StatusLine>
     {/if}
     <div class="setting-checks-actions">
-      <Button variant="primary" icon={Wrench} busy={fixing} onclick={fix}>修正</Button>
+      <Button variant="primary" icon={Wrench} disabled={fixing} onclick={fix}>{fixing ? '修正中' : '修正'}</Button>
       {#if result?.manager && (shizukuState === 'not_running' || shizukuState === 'denied' || shizukuState === 'too_old')}
         <Button onclick={openShizuku}>Shizuku を開く</Button>
       {/if}
