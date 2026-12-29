@@ -7,6 +7,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Page from '@3pino/ui-kit-web/Page.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
@@ -297,28 +298,23 @@
           class="diag-send"
           variant="primary"
           icon={Send}
+          busy={sending}
           disabled={sendDisabled}
           onclick={() => void sendReport()}
         >
-          {sending ? '送信中' : 'サーバーに送信'}
+          サーバーに送信
         </Button>
       {/if}
     </div>
 
     {#if building}
       <div class="diag-progress" aria-live="polite">
-        <div class="diag-progress-head">
-          <StatusLine kind="muted" busy>作成中</StatusLine>
-          {#if progress.percent !== null}
-            <span class="diag-progress-pct">{progress.percent}%</span>
-          {/if}
-        </div>
-        <progress
-          class="diag-progress-bar"
-          max={100}
-          value={progress.percent ?? undefined}
-          aria-label="作成中"
-        ></progress>
+        {#if progress.percent === null}
+          <Loader center label="作成中" />
+        {:else}
+          <span class="diag-progress-pct">{progress.percent}%</span>
+          <progress class="diag-progress-bar" max={100} value={progress.percent} aria-label="作成中"></progress>
+        {/if}
       </div>
     {:else if buildFailed}
       <StatusLine kind="error">作成できませんでした</StatusLine>
@@ -379,18 +375,16 @@
     align-items: center;
     gap: var(--space-4);
   }
+  /* 割合が分かる前の loader と、分かった後の割合とバーで、高さを変えない */
   .diag-progress {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: var(--space-3);
-  }
-  .diag-progress-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
+    min-height: 96px;
   }
   .diag-progress-pct {
+    align-self: center;
     color: var(--text-muted);
     font-size: var(--fs-sm);
   }

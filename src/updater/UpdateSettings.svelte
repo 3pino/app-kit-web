@@ -4,6 +4,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import type { UpdateState } from './types';
@@ -34,8 +35,12 @@
   } = $props();
 
   const st = $derived(updater.state);
-  const busy = $derived(st.kind === 'checking' || st.kind === 'downloading' || st.kind === 'installing');
+  const updating = $derived(st.kind === 'downloading' || st.kind === 'installing');
   const mb = (n: number): string => (n / 1024 / 1024).toFixed(1);
+  /** ダウンロードの進み。全体の大きさが分かれば割合、分からなければ受け取った量 */
+  const amount = $derived(
+    st.kind !== 'downloading' ? '' : st.total ? `${Math.floor((st.downloaded / st.total) * 100)}%` : `${mb(st.downloaded)} MB`,
+  );
 
   let checkingByHand = false;
   function checkUpdate(): void {
@@ -53,10 +58,25 @@
 <SettingRow name="バージョン" class="update-version-row">
   {#snippet control()}
     <div class="update-version-control">
-      <span class="update-version">{updater.supported ? (updater.version ? `v${updater.version}` : '…') : '開発版'}</span>
+      <span class="update-version">
+        {#if !updater.supported}
+          開発版
+        {:else if updater.version}
+          v{updater.version}
+        {:else}
+          <Loader size={12} label="バージョンを確認中" />
+        {/if}
+      </span>
       {#if updater.supported}
-        <IconButton class="update-check" label="アップデートを確認" title="アップデートを確認" disabled={busy} onclick={checkUpdate}>
-          <RefreshCw size={18} class={st.kind === 'checking' ? 'spin' : ''} />
+        <IconButton
+          class="update-check"
+          label="アップデートを確認"
+          title="アップデートを確認"
+          busy={st.kind === 'checking'}
+          disabled={updating}
+          onclick={checkUpdate}
+        >
+          <RefreshCw size={18} />
         </IconButton>
       {/if}
     </div>
@@ -72,14 +92,15 @@
       <p class="update-note">
         アップデートをインストールするには、「不明なアプリのインストール」で {appName} を許可してください。開いた設定画面で許可したら、戻って「続ける」を押してください。
       </p>
-    {:else if st.kind === 'downloading'}
-      <StatusLine kind="muted" busy>
-        ダウンロード中…
-        {#if st.total}{Math.floor((st.downloaded / st.total) * 100)}%{:else}{mb(st.downloaded)} MB{/if}
-      </StatusLine>
-      <progress class="update-progress" max={st.total ?? undefined} value={st.total ? st.downloaded : undefined}></progress>
-    {:else if st.kind === 'installing'}
-      <StatusLine kind="muted" busy>アップデートしています…</StatusLine>
+    {:else if st.kind === 'downloading' || st.kind === 'installing'}
+      <StatusLine kind="muted" busy>{st.kind === 'downloading' ? `ダウンロード中 ${amount}` : 'インストール中'}</StatusLine>
+      <!-- 全体の大きさが分からない間と、インストール中は、バーを見せない。場所は取るので、下のものは動かない -->
+      <progress
+        class="update-progress"
+        style:visibility={st.kind === 'downloading' && st.total ? null : 'hidden'}
+        max={st.kind === 'downloading' && st.total ? st.total : 1}
+        value={st.kind === 'downloading' && st.total ? st.downloaded : 0}
+      ></progress>
     {:else if st.kind === 'error'}
       <StatusLine kind="error">エラー: {st.message}</StatusLine>
       {#if !st.unsaved}
