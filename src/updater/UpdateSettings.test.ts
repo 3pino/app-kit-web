@@ -48,10 +48,18 @@ describe('UpdateSettings（バージョンの行とアップデート）', () =>
     expect(button('アップデートを確認')).toBeUndefined();
   });
 
-  it('版を出す（読み込み前は …）。待機中は状態の欄を出さない', () => {
+  it('版を読む間は、文字を出さずに loader。待機中は状態の欄を出さない', () => {
     setup({ version: null });
-    expect(text()).toContain('…');
+    expect(document.querySelector('.update-version .loader')?.textContent).toBe('バージョンを確認中');
+    expect(text()).not.toContain('…');
     expect(document.querySelector('.update-state')).toBeNull();
+  });
+
+  it('確認中は、確認のボタンが loader になる', () => {
+    setup({ state: { kind: 'checking' } });
+    expect(button('アップデートを確認')!.getAttribute('aria-busy')).toBe('true');
+    expect(button('アップデートを確認')!.disabled).toBe(true);
+    expect(button('アップデートを確認')!.querySelector('.loader')).not.toBeNull();
   });
 
   it('新しい版: 版番号とアップデートのボタン。リリースノートは出さない', () => {
@@ -64,10 +72,20 @@ describe('UpdateSettings（バージョンの行とアップデート）', () =>
   });
 
   it('ダウンロード中: 割合と進み。確認のボタンは押せない', () => {
-    setup({ state: { kind: 'downloading', downloaded: 40, total: 100 } });
-    expect(text()).toContain('40%');
-    expect(document.querySelector('progress')).not.toBeNull();
+    const { updater } = setup({ state: { kind: 'downloading', downloaded: 40, total: 100 } });
+    expect(text()).toContain('ダウンロード中 40%');
+    expect(document.querySelector('progress')!.style.visibility).toBe('');
     expect(button('アップデートを確認')!.disabled).toBe(true);
+    updater.state = { kind: 'installing' };
+    flushSync();
+    expect(text()).toContain('インストール中');
+    expect(document.querySelector('progress')!.style.visibility).toBe('hidden');
+  });
+
+  it('全体の大きさが分からないダウンロードは、受け取った量のみで、バーを見せない', () => {
+    setup({ state: { kind: 'downloading', downloaded: 3 * 1024 * 1024, total: null } });
+    expect(text()).toContain('ダウンロード中 3.0 MB');
+    expect(document.querySelector('progress')!.style.visibility).toBe('hidden');
   });
 
   it('許可が要るとき: 案内にアプリの名前を出し、「続ける」で install', () => {

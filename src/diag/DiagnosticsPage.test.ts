@@ -258,7 +258,8 @@ describe('DiagnosticsPage', () => {
     flushSync();
     expect(send).toHaveBeenCalledTimes(1);
     expect(sendBtn.disabled).toBe(true);
-    expect(sendBtn.textContent).toContain('送信中');
+    expect(sendBtn.getAttribute('aria-busy')).toBe('true');
+    expect(sendBtn.textContent?.trim()).toBe('サーバーに送信');
 
     resolveSend();
     await vi.waitFor(() => expect(button('サーバーに送信')?.disabled).toBe(false));

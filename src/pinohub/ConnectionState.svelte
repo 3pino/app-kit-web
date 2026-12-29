@@ -1,7 +1,6 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
   import Laptop from '@lucide/svelte/icons/laptop';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Minus from '@lucide/svelte/icons/minus';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Server from '@lucide/svelte/icons/server';
@@ -9,6 +8,7 @@
   import Waypoints from '@lucide/svelte/icons/waypoints';
   import X from '@lucide/svelte/icons/x';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import type { ConnectionView } from './index';
 
   // 画面の中央に出す接続の状態: 題、2 行目、経路（このデバイス → Pinohub → サーバーのデバイス → サーバー）、ボタン。
@@ -31,7 +31,7 @@
 
 <div class="connection-state scroll {className}" class:busy={view.busy} role="status">
   {#if view.busy}
-    <LoaderCircle size={24} class="spin" aria-hidden="true" />
+    <Loader size={24} label="" />
     <span>{view.title}</span>
   {:else}
     <h2>{view.title}</h2>
@@ -77,6 +77,8 @@
     gap: var(--space-4);
     color: var(--text-muted);
     font-size: var(--fs-base);
+    /* いつ出すかは、置く側が決める。題と同時に出す */
+    --loader-delay: 0ms;
   }
   h2,
   p {
