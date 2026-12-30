@@ -116,6 +116,8 @@ describe('ThemeSettings', () => {
 
   it('chooses for this app, or the same as all apps', async () => {
     await show(standard);
+    // 選択の返り値は、このアプリのテーマが「さくら」
+    answer = () => ({ ...standard, own: 'さくら' });
     const own = selects()[1];
     // 呼び出しは、API の読み込みの後になる
     const choose = (index: number) => {
@@ -126,6 +128,7 @@ describe('ThemeSettings', () => {
     await vi.waitFor(() =>
       expect(calls.at(-1)).toEqual({ command: 'plugin:theme|select', args: { scope: 'own', theme: 'さくら' } }),
     );
+    await vi.waitFor(() => expect(own.options[own.selectedIndex].label).toBe('さくら'));
     choose(0);
     await vi.waitFor(() => expect(calls.at(-1)?.args).toEqual({ scope: 'own', theme: null }));
   });
