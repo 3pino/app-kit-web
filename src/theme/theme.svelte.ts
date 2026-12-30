@@ -1,5 +1,6 @@
 // テーマ（3pino/tauri-kit の `tauri-plugin-theme`）の画面側: 適用する CSS と、設定の 2 つの選択。
 // テーマは CSS ファイル 1 つ（works の docs/themes.md）。選択は「全アプリ」と「このアプリ」で、反映はプラグインのイベントで届く。
+// Android（editable でない所）はイベントが無いので、画面に戻ったときに読み直す。
 
 import { invokeNative } from '../core/nativeInvoke';
 import { getItem, setItem } from '../core/storage';
@@ -8,7 +9,7 @@ export type ThemeScope = 'all' | 'own';
 
 /** プラグインの返り値。"" は標準 */
 export interface ThemeState {
-  /** テーマを選択できるか（Android は未対応） */
+  /** テーマを選択できるか（Android は、テーマに対応した Pinohub がある場合） */
   available: boolean;
   /** テーマのファイルを作成して開けるか（PC） */
   editable: boolean;
@@ -46,7 +47,7 @@ export class ThemeStore {
   private readonly cacheKey: string;
   private sheet: CSSStyleSheet | null = null;
   private started: Promise<void> | null = null;
-  /** イベントで届いた回数（それより古い返り値を捨てる） */
+  /** イベントや操作で新しい状態になった回数（それより古い返り値を捨てる） */
   private changes = 0;
 
   /** app はアプリの ID（works の apps.json） */
@@ -68,13 +69,21 @@ export class ThemeStore {
         this.changes++;
         this.take(event.payload);
       });
-      const before = this.changes;
-      const state = await invokeNative<ThemeState>(PLUGIN, 'get');
-      if (before === this.changes) this.take(state);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !this.state || this.state.editable) return;
+        void this.read().catch((e) => console.warn('[theme] could not reload', e));
+      });
+      await this.read();
     } catch (e) {
       // Tauri の外か、プラグインの無いアプリ
       console.warn('[theme] could not load', e);
     }
+  }
+
+  private async read(): Promise<void> {
+    const before = this.changes;
+    const state = await invokeNative<ThemeState>(PLUGIN, 'get');
+    if (before === this.changes) this.take(state);
   }
 
   /** theme は "" で標準、null は「全アプリと同じ」（scope が own のとき） */
@@ -104,7 +113,9 @@ export class ThemeStore {
   private async run(command: string, args?: Record<string, unknown>): Promise<boolean> {
     this.error = null;
     try {
-      this.take(await invokeNative<ThemeState>(PLUGIN, command, args));
+      const state = await invokeNative<ThemeState>(PLUGIN, command, args);
+      this.changes++;
+      this.take(state);
       return true;
     } catch (e) {
       this.error = typeof e === 'string' ? e : UNSAVED;

@@ -70,6 +70,15 @@ describe('ThemeStore', () => {
     expect(localStorage.getItem('fixplor.themeCache')).toBe(sakura.css);
   });
 
+  it('asks again when the screen comes back, where no change is heard', async () => {
+    answer = () => ({ ...standard, editable: false });
+    const theme = new ThemeStore('fixplor');
+    await theme.start();
+    answer = () => ({ ...sakura, editable: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(applied()).toBe(sakura.css));
+  });
+
   it('follows changes, and forgets the CSS of the standard look', async () => {
     const theme = new ThemeStore('fixplor');
     await theme.start();
