@@ -117,12 +117,17 @@ describe('ThemeSettings', () => {
   it('chooses for this app, or the same as all apps', async () => {
     await show(standard);
     const own = selects()[1];
-    own.value = own.options[2].value;
-    own.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(calls.at(-1)).toEqual({ command: 'plugin:theme|select', args: { scope: 'own', theme: 'さくら' } });
-    own.value = own.options[0].value;
-    own.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(calls.at(-1)?.args).toEqual({ scope: 'own', theme: null });
+    // 呼び出しは、API の読み込みの後になる
+    const choose = (index: number) => {
+      own.value = own.options[index].value;
+      own.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    choose(2);
+    await vi.waitFor(() =>
+      expect(calls.at(-1)).toEqual({ command: 'plugin:theme|select', args: { scope: 'own', theme: 'さくら' } }),
+    );
+    choose(0);
+    await vi.waitFor(() => expect(calls.at(-1)?.args).toEqual({ scope: 'own', theme: null }));
   });
 
   it('opens the theme it makes', async () => {
