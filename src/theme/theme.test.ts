@@ -164,12 +164,13 @@ describe('ThemeRow and ThemePage', () => {
     await show(sakura);
     button('このアプリ')?.click();
     flushSync();
-    const list = document.querySelector('.theme-list');
-    expect(list?.hasAttribute('inert')).toBe(true);
+    // jsdom has no `inert`: Svelte sets the property
+    const inert = () => (document.querySelector('.theme-list') as HTMLElement & { inert?: boolean }).inert;
+    expect(inert()).toBe(true);
     answer = () => ({ ...sakura, own: ['さくら'] });
     toggle('全アプリと同じ')?.click();
     await vi.waitFor(() => expect(last().args).toEqual({ change: { kind: 'same', same: false } }));
-    await vi.waitFor(() => expect(document.querySelector('.theme-list')?.hasAttribute('inert')).toBe(false));
+    await vi.waitFor(() => expect(inert()).toBe(false));
   });
 
   it('opens a theme by its pencil, and the theme it makes', async () => {
