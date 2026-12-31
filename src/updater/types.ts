@@ -1,4 +1,4 @@
-// アップデートの状態（画面の表示と、裏の確認の判定が読む）。
+// The state of an update (read by the screens).
 
 export type UpdateState =
   | { kind: 'idle' }

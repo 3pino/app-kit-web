@@ -9,7 +9,6 @@ import { startContextMenuGuard } from '../core/contextMenu';
 import { externalLinkHref } from '../core/externalLink';
 import { isAndroid, isTauri } from '../core/platform';
 import { startViewportSync, startZoomGuard } from '../core/viewport';
-import type { UpdateWatchDeps } from '../updater/updateWatch';
 import type { ShellConfirm } from './shell.svelte';
 
 export type AppShellOptions = {
@@ -35,12 +34,6 @@ export type AppShellOptions = {
   devtoolsF12?: boolean;
   /** Opens an external link (default: the OS browser through @tauri-apps/plugin-opener, silently). */
   openExternal?: (href: string) => unknown;
-  /**
-   * Deprecated and ignored: kept so apps passing `update` still type-check.
-   * Apps no longer run background update checks or notify about updates on their own; updates are managed by Pinohub
-   * and remain available manually through UpdateSettings.
-   */
-  update?: UpdateWatchDeps | null | (() => UpdateWatchDeps | null);
   /**
    * While a confirmation is open, back cancels it: the current request and the layer stack to put it on.
    * Left out: back does not touch confirmations.
