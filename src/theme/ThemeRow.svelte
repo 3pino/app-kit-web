@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Palette from '@lucide/svelte/icons/palette';
+  import Paintbrush from '@lucide/svelte/icons/paintbrush';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import type { ThemeStore } from './theme.svelte';
 
@@ -11,7 +11,7 @@
 </script>
 
 {#if view}
-  <SettingRow name="テーマ" icon={Palette} {onclick}>
+  <SettingRow name="テーマ" icon={Paintbrush} {onclick}>
     {#snippet control()}
       <span class="theme-current">{view.applied.join('、') || '標準'}</span>
     {/snippet}
