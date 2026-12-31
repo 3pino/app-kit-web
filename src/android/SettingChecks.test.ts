@@ -103,11 +103,11 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
       openShizuku,
     };
     const { notify } = await setup(backend);
-    expect(text()).toContain('Shizuku が動作していません');
+    expect(text()).toContain('Shizuku が停止中');
     button('Shizuku を開く')!.click();
     expect(openShizuku).toHaveBeenCalled();
     button('修正')!.click();
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Shizuku が動作していません'), 'error'));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Shizuku が停止中'), 'error'));
   });
 
   it('hides open button when Shizuku is not installed', async () => {
@@ -117,7 +117,7 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
       openShizuku: vi.fn(),
     };
     await setup(backend);
-    expect(text()).toContain('Shizuku がインストールされていません');
+    expect(text()).toContain('Shizuku が未インストール');
     expect(button('Shizuku を開く')).toBeUndefined();
   });
 
@@ -130,7 +130,7 @@ describe('SettingChecks（権限の確認と「修正」）', () => {
     await setup(backend);
     button('Android の権限')!.click();
     flushSync();
-    expect(text()).toContain('この Android では、自動では修正できません');
+    expect(text()).toContain('自動では修正できません');
   });
 });
 
@@ -168,7 +168,7 @@ describe('reveal', () => {
 describe('fixErrorText', () => {
   it('理由を文にする', () => {
     expect(fixErrorText(null)).toBeNull();
-    expect(fixErrorText('shizuku_denied')).toContain('許可されていません');
+    expect(fixErrorText('shizuku_denied')).toBe('Shizuku で未許可');
     expect(fixErrorText('failed: Security exception')).toBe('修正できませんでした');
     expect(fixErrorText('unknown')).toBe('この項目は確認できません');
   });

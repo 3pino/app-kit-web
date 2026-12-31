@@ -135,8 +135,8 @@ describe('HotkeySettings', () => {
     });
     toggles()[0].click();
     await flush();
-    expect(document.querySelector('[data-command="close"]')!.textContent).toContain('同じキーが、他の操作にもあります: Ctrl+W（隠れた操作）');
-    expect(document.querySelector('[data-command="new"]')!.textContent).not.toContain('同じキー');
+    expect(document.querySelector('[data-command="close"]')!.textContent).toContain('キーの重複: Ctrl+W → 隠れた操作');
+    expect(document.querySelector('[data-command="new"]')!.textContent).not.toContain('キーの重複');
   });
 });
 
@@ -201,7 +201,7 @@ describe('HotkeySettings の選び方', () => {
 
   it('既定の文言（options なし）は、これまでと同じ', () => {
     mountWith({ conflicts: new Map([['Ctrl+N', ['new', 'x']]]), allNames: () => '隠れた' });
-    expect(document.querySelector('[data-command="new"]')!.textContent).toContain('同じキーが、他の操作にもあります: Ctrl+N（隠れた）');
+    expect(document.querySelector('[data-command="new"]')!.textContent).toContain('キーの重複: Ctrl+N → 隠れた');
     expect(document.querySelector('button[aria-label="新規のキーを追加"]')).not.toBeNull();
   });
 
@@ -290,7 +290,7 @@ describe('HotkeySettings: sequences・search', () => {
 
   const dialog = (): HTMLElement | null => document.querySelector('[role="dialog"]');
   const seq = (): string[] => [...document.querySelectorAll('.hotkey-rec-chord')].map((e) => e.textContent?.trim() ?? '');
-  const btn = (text: string): HTMLButtonElement => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim() === text)!;
+  const btn = (text: string): HTMLButtonElement => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim().startsWith(text))!;
   const keyup = (k: string, code = k): void => {
     window.dispatchEvent(new KeyboardEvent('keyup', { key: k, code, bubbles: true, cancelable: true }));
   };

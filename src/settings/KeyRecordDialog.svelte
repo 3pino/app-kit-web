@@ -18,7 +18,6 @@
 
   let {
     title,
-    help = 'Enter の長押しで記録終了、Esc の長押しでキャンセルします。',
     empty,
     blocked = false,
     onkeydown,
@@ -32,7 +31,6 @@
     extra,
   }: {
     title: string;
-    help?: string;
     /** まだ何も記録していない（「記録終了」「クリア」を押せない） */
     empty: boolean;
     /** 記録はあるが、このままでは確定できない（理由は、使う側が extra に出す） */
@@ -137,7 +135,6 @@
 </script>
 
 <Modal {title} onclose={oncancel} {width}>
-  <p class="muted key-rec-help">{help}</p>
   <div class="key-rec-seq" role="status" aria-live="polite">
     {#if empty}
       <span class="muted">キーを押してください…</span>
@@ -148,18 +145,14 @@
   {@render extra?.()}
   <div class="modal-actions key-rec-actions" style:--key-rec-hold="{KEY_RECORD_HOLD_MS}ms">
     <Button class="key-rec-reset" disabled={empty} onclick={onreset}>クリア</Button>
-    <Button class="key-rec-btn {holding === 'Escape' ? 'key-rec-holding' : ''}" onclick={oncancel}>キャンセル</Button>
+    <Button class="key-rec-btn {holding === 'Escape' ? 'key-rec-holding' : ''}" onclick={oncancel}>キャンセル (Esc)</Button>
     <Button class="key-rec-btn {holding === 'Enter' ? 'key-rec-holding' : ''}" variant="primary" disabled={!finishable} onclick={finish}
-      >記録終了</Button
+      >記録終了 (Enter)</Button
     >
   </div>
 </Modal>
 
 <style>
-  .key-rec-help {
-    margin: 0 0 var(--space-3);
-    font-size: var(--fs-sm);
-  }
   .key-rec-seq {
     display: flex;
     flex-wrap: wrap;
