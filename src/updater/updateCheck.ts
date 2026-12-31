@@ -1,27 +1,18 @@
 import type { UpdateState } from './types';
 
-// アップデートを裏で確認するかどうかの判定（純粋な関数だけ。監視は updateWatch）
+// Timing of background checks (pure functions, for an app which watches versions itself) and the update badge
 
-/** 起動後の定期確認の間隔（6時間） */
+/** The interval of the periodic check after the start (6 hours). */
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** フォーカスが戻ったときに確認する、前回からの最短の間隔（1時間） */
+/** The shortest time since the last check for one made when the focus comes back (1 hour). */
 export const UPDATE_CHECK_FOCUS_GAP_MS = 60 * 60 * 1000;
+/** How often the clock is looked at for the periodic check ([`isCheckDue`] decides). */
+export const UPDATE_WATCH_TICK_MS = 30 * 60 * 1000;
 
-/** 確認してよい時刻か。前回の確認から gapMs 以上たっていれば true（記録がないとき、時計が戻ったときも true） */
+/** Whether a check is due: `gapMs` or more since the last one (also with no record, or the clock set back). */
 export function isCheckDue(now: number, lastCheckedAt: number | null, gapMs: number): boolean {
   if (lastCheckedAt === null || now < lastCheckedAt) return true;
   return now - lastCheckedAt >= gapMs;
-}
-
-/** 裏で確認してよい状態か（確認中・ダウンロード・インストール中や、新しい版を見つけたままの状態では確認しない） */
-export function canBackgroundCheck(state: UpdateState): boolean {
-  return state.kind === 'idle' || state.kind === 'latest' || state.kind === 'error';
-}
-
-/** 新しい版があり、未通知の版なら、その版番号。なければ null */
-export function versionToNotify(state: UpdateState, notifiedVersion: string | null): string | null {
-  if (state.kind !== 'available') return null;
-  return state.version === notifiedVersion ? null : state.version;
 }
 
 /** 新しい版があることを示す点（ナビゲーションの設定の項目）の読み上げ用の文言 */
