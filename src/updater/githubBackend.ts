@@ -97,7 +97,7 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
       }
       if (res.status === 404) throw new Error('リリースが見つかりません');
       if (res.status === 403 || res.status === 429) return latestWithoutApi();
-      if (!res.ok) throw new Error(`GitHub に接続できません (HTTP ${res.status})`);
+      if (!res.ok) throw new Error('GitHub に接続できません');
       return (await res.json()) as AndroidRelease;
     },
     async canInstallAndroid() {

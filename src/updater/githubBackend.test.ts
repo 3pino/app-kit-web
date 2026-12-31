@@ -105,7 +105,7 @@ describe('createGithubUpdateBackend（Android）', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({}, 404)));
     await expect(b.fetchLatestAndroid()).rejects.toThrow('リリースが見つかりません');
     vi.stubGlobal('fetch', vi.fn(async () => json({}, 503)));
-    await expect(b.fetchLatestAndroid()).rejects.toThrow('HTTP 503');
+    await expect(b.fetchLatestAndroid()).rejects.toThrow('GitHub に接続できません');
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 

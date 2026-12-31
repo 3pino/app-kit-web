@@ -70,7 +70,7 @@
     {:else if st.kind === 'permission'}
       <StatusLine kind="accent">インストールの許可が必要です</StatusLine>
       <p class="update-note">
-        アップデートをインストールするには、「不明なアプリのインストール」で {appName} を許可してください。開いた設定画面で許可したら、戻って「続ける」を押してください。
+        「不明なアプリのインストール」で {appName} を許可してください
       </p>
     {:else if st.kind === 'downloading'}
       <StatusLine kind="muted" busy>
@@ -82,9 +82,6 @@
       <StatusLine kind="muted" busy>アップデートしています…</StatusLine>
     {:else if st.kind === 'error'}
       <StatusLine kind="error">エラー: {st.message}</StatusLine>
-      {#if !st.unsaved}
-        <p class="update-note">うまくいかないときは、リリースページから直接ダウンロードできます。</p>
-      {/if}
     {/if}
 
     {#if st.kind === 'available' || st.kind === 'permission' || st.kind === 'error'}

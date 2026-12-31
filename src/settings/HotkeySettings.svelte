@@ -104,7 +104,7 @@
   const labelRemove = (name: string, key: string) => options?.labels?.remove?.(name, key) ?? `${name}の ${formatHotkey(key)} を外す`;
   const conflictTextOf = (clashes: { key: string; names: string[] }[]) =>
     options?.conflictText?.(clashes) ??
-    `同じキーが、他の操作にもあります: ${clashes.map((c) => `${formatHotkey(c.key)}（${c.names.join('・')}）`).join('、')}`;
+    `キーの重複: ${clashes.map((c) => `${formatHotkey(c.key)} → ${c.names.join('・')}`).join('、')}`;
 
   const sequencesOn = $derived(options?.sequences ?? false);
   const searchOn = $derived(options?.search ?? false);

@@ -70,11 +70,11 @@ export const shizukuBackend: SettingsBackend = {
 
 /** Shizuku の状態の説明（ready 以外。利用者がすること） */
 export const SHIZUKU_TEXT: Record<Exclude<ShizukuState, 'ready'>, string> = {
-  not_installed: 'Shizuku がインストールされていません。Shizuku をインストールして開始すると、ここから直せます',
-  not_running: 'Shizuku が動作していません。Shizuku のアプリで開始してから、もう一度「修正」を押してください',
-  too_old: 'Shizuku が古いです。更新してから、もう一度「修正」を押してください',
-  no_permission: '「修正」を押すと、Shizuku の許可の画面が出ます',
-  denied: 'Shizuku で許可されていません。Shizuku のアプリで、このアプリを許可してください',
+  not_installed: 'Shizuku が未インストール',
+  not_running: 'Shizuku が停止中',
+  too_old: 'Shizuku の更新が必要',
+  no_permission: 'Shizuku で未許可',
+  denied: 'Shizuku で未許可',
 };
 
 /** 直せなかった理由の文。`null` は直った */
@@ -84,7 +84,7 @@ export function fixErrorText(error: string | null): string | null {
     const state = error.slice('shizuku_'.length) as ShizukuState;
     return state === 'ready' ? null : (SHIZUKU_TEXT[state] ?? 'Shizuku が使えません');
   }
-  if (error === 'unsupported') return 'この Android では、自動では修正できません';
+  if (error === 'unsupported') return '自動では修正できません';
   if (error === 'unknown') return 'この項目は確認できません';
   return '修正できませんでした';
 }
