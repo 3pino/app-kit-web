@@ -1,27 +1,38 @@
-// テーマ（3pino/tauri-kit の `tauri-plugin-theme`）の画面側: 適用する CSS と、設定の 2 つの選択。
-// テーマは CSS ファイル 1 つ（works の docs/themes.md）。選択は「全アプリ」と「このアプリ」で、反映はプラグインのイベントで届く。
+// テーマ（3pino/tauri-kit の `tauri-plugin-theme`）の画面側: 適用する CSS と、選択と順番の変更。
+// テーマは CSS ファイル 1 つ（works の docs/themes.md）。複数を選択でき、一覧の順に適用する（後のものが優先）。
+// 変更はプラグインのイベントで届く。Android（editable でない所）はイベントが無いので、画面に戻ったときに読み直す。
 
 import { invokeNative } from '../core/nativeInvoke';
 import { getItem, setItem } from '../core/storage';
 
 export type ThemeScope = 'all' | 'own';
 
-/** プラグインの返り値。"" は標準 */
+/** プラグインの返り値 */
 export interface ThemeState {
-  /** テーマを選択できるか（Android は未対応） */
+  /** テーマを選択できるか（Android は、テーマに対応した Pinohub がある場合） */
   available: boolean;
   /** テーマのファイルを作成して開けるか（PC） */
   editable: boolean;
-  /** 全アプリのテーマ */
-  all: string;
-  /** このアプリのテーマ。null は「全アプリと同じ」 */
-  own: string | null;
+  /** 一覧: テーマと、選択中でファイルの無い名前。適用する順 */
   themes: string[];
-  /** このアプリに適用するテーマ（ファイルが無い間は標準） */
-  applied: string;
-  css: string;
+  /** themes のうち、ファイルの無いもの */
+  missing: string[];
+  /** 全アプリで使うテーマ */
+  all: string[];
+  /** このアプリで使うテーマ。null は「全アプリと同じ」 */
+  own: string[] | null;
+  /** このアプリに適用するテーマ */
+  applied: string[];
+  /** applied の CSS（同じ順） */
+  css: string[];
   error: string | null;
 }
+
+/** 選択と順番の変更 */
+export type ThemeChange =
+  | { kind: 'set'; scope: ThemeScope; theme: string; on: boolean }
+  | { kind: 'same'; same: boolean }
+  | { kind: 'order'; order: string[] };
 
 /** 他の場所で持っていたテーマ（Disnans のサーバーのテーマ）の取り込み */
 export interface ThemeImport {
@@ -44,9 +55,10 @@ export class ThemeStore {
   error = $state<string | null>(null);
 
   private readonly cacheKey: string;
-  private sheet: CSSStyleSheet | null = null;
+  /** テーマごとに 1 つ（1 つが壊れていても、他は適用する） */
+  private sheets: CSSStyleSheet[] = [];
   private started: Promise<void> | null = null;
-  /** イベントで届いた回数（それより古い返り値を捨てる） */
+  /** イベントや操作で新しい状態になった回数（それより古い返り値を捨てる） */
   private changes = 0;
 
   /** app はアプリの ID（works の apps.json） */
@@ -61,35 +73,45 @@ export class ThemeStore {
 
   private async load(): Promise<void> {
     document.documentElement.dataset.app = this.app;
-    this.apply(getItem(this.cacheKey) ?? '');
+    this.apply(cachedSheets(getItem(this.cacheKey)));
     try {
       const { listen } = await import('@tauri-apps/api/event');
       await listen<ThemeState>(CHANGED_EVENT, (event) => {
         this.changes++;
         this.take(event.payload);
       });
-      const before = this.changes;
-      const state = await invokeNative<ThemeState>(PLUGIN, 'get');
-      if (before === this.changes) this.take(state);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !this.state || this.state.editable) return;
+        void this.read().catch((e) => console.warn('[theme] could not reload', e));
+      });
+      await this.read();
     } catch (e) {
       // Tauri の外か、プラグインの無いアプリ
       console.warn('[theme] could not load', e);
     }
   }
 
-  /** theme は "" で標準、null は「全アプリと同じ」（scope が own のとき） */
-  async select(scope: ThemeScope, theme: string | null): Promise<void> {
-    await this.run('select', { scope, theme });
+  private async read(): Promise<void> {
+    const before = this.changes;
+    const state = await invokeNative<ThemeState>(PLUGIN, 'get');
+    if (before === this.changes) this.take(state);
+  }
+
+  /** 失敗したら false（error にメッセージ） */
+  async change(change: ThemeChange): Promise<boolean> {
+    return this.run('change', { change });
   }
 
   /** ひな型から作成して、開く */
-  async create(): Promise<void> {
-    if (await this.run('create')) await this.openFile();
+  async create(scope: ThemeScope): Promise<void> {
+    if (!(await this.run('create', { scope }))) return;
+    // 新しいテーマは、一覧の最後
+    const themes = this.state?.themes ?? [];
+    if (themes.length > 0) await this.openFile(themes[themes.length - 1]);
   }
 
-  /** このアプリに適用中のテーマのファイルを開く */
-  async openFile(): Promise<void> {
-    await this.open('open_file', 'ファイルを開けません');
+  async openFile(theme: string): Promise<void> {
+    await this.open('open_file', 'ファイルを開けません', { theme });
   }
 
   async openFolder(): Promise<void> {
@@ -104,7 +126,9 @@ export class ThemeStore {
   private async run(command: string, args?: Record<string, unknown>): Promise<boolean> {
     this.error = null;
     try {
-      this.take(await invokeNative<ThemeState>(PLUGIN, command, args));
+      const state = await invokeNative<ThemeState>(PLUGIN, command, args);
+      this.changes++;
+      this.take(state);
       return true;
     } catch (e) {
       this.error = typeof e === 'string' ? e : UNSAVED;
@@ -112,10 +136,10 @@ export class ThemeStore {
     }
   }
 
-  private async open(command: string, failed: string): Promise<void> {
+  private async open(command: string, failed: string, args?: Record<string, unknown>): Promise<void> {
     this.error = null;
     try {
-      await invokeNative(PLUGIN, command);
+      await invokeNative(PLUGIN, command, args);
     } catch (e) {
       console.warn(`[theme] ${command} failed`, e);
       this.error = failed;
@@ -125,16 +149,28 @@ export class ThemeStore {
   private take(state: ThemeState): void {
     this.state = state;
     this.apply(state.css);
-    setItem(this.cacheKey, state.css && state.css.length <= MAX_CACHE_CHARS ? state.css : null);
+    const cache = JSON.stringify(state.css);
+    setItem(this.cacheKey, state.css.length > 0 && cache.length <= MAX_CACHE_CHARS ? cache : null);
   }
 
   // adoptedStyleSheets は、本体・後から読み込んだ部品・プラグインの CSS のどれよりも後になる
-  private apply(css: string): void {
-    if (!css && !this.sheet) return;
-    this.sheet ??= new CSSStyleSheet();
-    this.sheet.replaceSync(css);
-    if (!document.adoptedStyleSheets.includes(this.sheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.sheet];
-    }
+  private apply(css: string[]): void {
+    if (css.length === 0 && this.sheets.length === 0) return;
+    const others = document.adoptedStyleSheets.filter((s) => !this.sheets.includes(s));
+    this.sheets.length = Math.min(this.sheets.length, css.length);
+    css.forEach((text, i) => (this.sheets[i] ??= new CSSStyleSheet()).replaceSync(text));
+    document.adoptedStyleSheets = [...others, ...this.sheets];
   }
+}
+
+/** 覚えておいた CSS。v0.29 までは、1 つの CSS をそのまま保存していた */
+function cachedSheets(cache: string | null): string[] {
+  if (!cache) return [];
+  try {
+    const sheets: unknown = JSON.parse(cache);
+    if (Array.isArray(sheets) && sheets.every((s) => typeof s === 'string')) return sheets;
+  } catch {
+    // 1 つの CSS
+  }
+  return [cache];
 }

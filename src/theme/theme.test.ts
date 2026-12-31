@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import ThemeSettings from './ThemeSettings.svelte';
+import ThemePage from './ThemePage.svelte';
+import ThemeRow from './ThemeRow.svelte';
 import { ThemeStore, type ThemeState } from './theme.svelte';
 
 // プラグインは偽物。返り値と、届くイベントを試験が決める
@@ -32,15 +33,22 @@ class Sheet {
 const standard: ThemeState = {
   available: true,
   editable: true,
-  all: '',
+  themes: ['明朝体', 'さくら'],
+  missing: [],
+  all: [],
   own: null,
-  themes: ['さくら'],
-  applied: '',
-  css: '',
+  applied: [],
+  css: [],
   error: null,
 };
-const sakura: ThemeState = { ...standard, all: 'さくら', applied: 'さくら', css: ':root[data-app]{}' };
-const applied = (): string => (document.adoptedStyleSheets as unknown as Sheet[]).map((s) => s.css).join('');
+const sakura: ThemeState = { ...standard, all: ['さくら'], applied: ['さくら'], css: ['sakura{}'] };
+const both: ThemeState = {
+  ...standard,
+  all: ['明朝体', 'さくら'],
+  applied: ['明朝体', 'さくら'],
+  css: ['mincho{}', 'sakura{}'],
+};
+const applied = (): string[] => (document.adoptedStyleSheets as unknown as Sheet[]).map((s) => s.css);
 
 let instance: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
@@ -58,90 +66,135 @@ afterEach(async () => {
 });
 
 describe('ThemeStore', () => {
-  it('applies the last CSS at once, then what the plugin says', async () => {
-    localStorage.setItem('fixplor.themeCache', 'old{}');
-    answer = () => sakura;
+  it('applies the last CSS at once, then what the plugin says, one sheet each', async () => {
+    localStorage.setItem('fixplor.themeCache', JSON.stringify(['old{}']));
+    answer = () => both;
     const theme = new ThemeStore('fixplor');
     const started = theme.start();
-    expect(applied()).toBe('old{}');
+    expect(applied()).toEqual(['old{}']);
     expect(document.documentElement.dataset.app).toBe('fixplor');
     await started;
-    expect(applied()).toBe(sakura.css);
-    expect(localStorage.getItem('fixplor.themeCache')).toBe(sakura.css);
+    expect(applied()).toEqual(['mincho{}', 'sakura{}']);
+    expect(localStorage.getItem('fixplor.themeCache')).toBe(JSON.stringify(both.css));
+  });
+
+  it('applies a cache of the version with one theme', async () => {
+    localStorage.setItem('fixplor.themeCache', '[data-app] {}');
+    const theme = new ThemeStore('fixplor');
+    const started = theme.start();
+    expect(applied()).toEqual(['[data-app] {}']);
+    await started;
+    expect(applied()).toEqual([]);
+  });
+
+  it('asks again when the screen comes back, where no change is heard', async () => {
+    answer = () => ({ ...standard, editable: false });
+    const theme = new ThemeStore('fixplor');
+    await theme.start();
+    answer = () => ({ ...sakura, editable: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(applied()).toEqual(['sakura{}']));
   });
 
   it('follows changes, and forgets the CSS of the standard look', async () => {
     const theme = new ThemeStore('fixplor');
     await theme.start();
+    changed(both);
     changed(sakura);
-    expect(applied()).toBe(sakura.css);
+    expect(applied()).toEqual(['sakura{}']);
     changed(standard);
-    expect(applied()).toBe('');
+    expect(applied()).toEqual([]);
     expect(localStorage.getItem('fixplor.themeCache')).toBeNull();
   });
 
-  it('keeps the message of a failed choice', async () => {
+  it('keeps the message of a failed change', async () => {
     const theme = new ThemeStore('fixplor');
     await theme.start();
     answer = () => {
       throw 'テーマを保存できません';
     };
-    await theme.select('all', 'さくら');
+    expect(await theme.change({ kind: 'same', same: false })).toBe(false);
     expect(theme.error).toBe('テーマを保存できません');
   });
 });
 
-describe('ThemeSettings', () => {
-  const selects = () => [...document.querySelectorAll('select')];
+describe('ThemeRow and ThemePage', () => {
+  const buttons = () => [...document.querySelectorAll('button')];
   const button = (label: string) =>
-    [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes(label));
+    buttons().find((b) => b.getAttribute('aria-label') === label || (b.textContent ?? '').trim() === label);
+  const toggle = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`);
+  const last = () => calls[calls.length - 1];
 
-  async function show(state: ThemeState) {
+  async function show(state: ThemeState, page = true) {
     answer = () => state;
     const theme = new ThemeStore('fixplor');
     await theme.start();
-    instance = mount(ThemeSettings, { target: document.body, props: { theme } });
+    instance = page
+      ? mount(ThemePage, { target: document.body, props: { theme, onback: () => {} } })
+      : mount(ThemeRow, { target: document.body, props: { theme, onclick: () => {} } });
     flushSync();
     return theme;
   }
 
-  it('shows the two choices and keeps a chosen theme whose file is not there', async () => {
-    await show({ ...standard, own: 'すみ' });
-    const [all, own] = selects();
-    expect([...all.options].map((o) => o.label)).toEqual(['標準', 'さくら', 'すみ']);
-    expect([...own.options].map((o) => o.label)).toEqual(['全アプリと同じ', '標準', 'さくら', 'すみ']);
-    expect(own.options[own.selectedIndex].label).toBe('すみ');
-    expect(button('ファイルを開く')?.disabled).toBe(true);
+  it('names the themes in use on the row', async () => {
+    await show(both, false);
+    expect(document.body.textContent).toContain('明朝体、さくら');
+    changed(standard);
+    flushSync();
+    expect(document.body.textContent).toContain('標準');
   });
 
-  it('chooses for this app, or the same as all apps', async () => {
-    await show(standard);
-    // 選択の返り値は、このアプリのテーマが「さくら」
-    answer = () => ({ ...standard, own: 'さくら' });
-    const own = selects()[1];
-    // 呼び出しは、API の読み込みの後になる
-    const choose = (index: number) => {
-      own.value = own.options[index].value;
-      own.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    choose(2);
+  it('lists the themes with a switch each, and turns one on for all apps', async () => {
+    await show(sakura);
+    expect(toggle('明朝体')?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle('さくら')?.getAttribute('aria-checked')).toBe('true');
+    answer = () => both;
+    toggle('明朝体')?.click();
     await vi.waitFor(() =>
-      expect(calls.at(-1)).toEqual({ command: 'plugin:theme|select', args: { scope: 'own', theme: 'さくら' } }),
+      expect(last()).toEqual({
+        command: 'plugin:theme|change',
+        args: { change: { kind: 'set', scope: 'all', theme: '明朝体', on: true } },
+      }),
     );
-    await vi.waitFor(() => expect(own.options[own.selectedIndex].label).toBe('さくら'));
-    choose(0);
-    await vi.waitFor(() => expect(calls.at(-1)?.args).toEqual({ scope: 'own', theme: null }));
+    await vi.waitFor(() => expect(toggle('明朝体')?.getAttribute('aria-checked')).toBe('true'));
   });
 
-  it('opens the theme it makes', async () => {
-    await show(standard);
+  it('follows all apps in "this app" until that switch is turned off', async () => {
+    await show(sakura);
+    button('このアプリ')?.click();
+    flushSync();
+    const list = document.querySelector('.theme-list');
+    expect(list?.hasAttribute('inert')).toBe(true);
+    answer = () => ({ ...sakura, own: ['さくら'] });
+    toggle('全アプリと同じ')?.click();
+    await vi.waitFor(() => expect(last().args).toEqual({ change: { kind: 'same', same: false } }));
+    await vi.waitFor(() => expect(document.querySelector('.theme-list')?.hasAttribute('inert')).toBe(false));
+  });
+
+  it('opens a theme by its pencil, and the theme it makes', async () => {
+    await show({ ...sakura, missing: ['明朝体'] });
+    expect(button('明朝体を編集')).toBeUndefined();
+    button('さくらを編集')?.click();
+    await vi.waitFor(() => expect(last()).toEqual({ command: 'plugin:theme|open_file', args: { theme: 'さくら' } }));
+    answer = () => ({ ...sakura, themes: ['さくら', '新しいテーマ'] });
     button('新しいテーマ')?.click();
-    await vi.waitFor(() => expect(calls.at(-1)?.command).toBe('plugin:theme|open_file'));
-    expect(calls.at(-2)?.command).toBe('plugin:theme|create');
+    await vi.waitFor(() =>
+      expect(last()).toEqual({ command: 'plugin:theme|open_file', args: { theme: '新しいテーマ' } }),
+    );
+    expect(calls[calls.length - 2]).toEqual({ command: 'plugin:theme|create', args: { scope: 'all' } });
+  });
+
+  it('has no file actions where files cannot be edited', async () => {
+    await show({ ...sakura, editable: false });
+    expect(button('さくらを編集')).toBeUndefined();
+    expect(button('新しいテーマ')).toBeUndefined();
+    expect(button('フォルダを開く')).toBeUndefined();
+    expect(toggle('さくら')).not.toBeNull();
   });
 
   it('shows nothing where themes are not available', async () => {
-    await show({ ...standard, available: false });
+    await show({ ...standard, available: false }, false);
     expect(document.body.textContent?.trim()).toBe('');
   });
 });
