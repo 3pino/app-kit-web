@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Updater, type UpdateBackend } from './updater.svelte';
 import type { DesktopUpdate } from './types';
 
@@ -100,22 +100,36 @@ describe('Updater（状態の機械）', () => {
     expect(log).toEqual([]);
   });
 
-  it('確認が失敗したら、quiet なら idle、そうでなければ error（メッセージ付き）', async () => {
-    const fail = backend({ checkDesktop: async () => { throw new Error('boom'); } });
+  it('確認が失敗したら、quiet なら idle、そうでなければ error。画面には決まった文を出し、原因はログに残す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // The desktop updater rejects with a string
+    const cause = 'error sending request for url (https://example.invalid/latest.json)';
+    const fail = backend({ checkDesktop: async () => { throw cause; } });
     const quiet = new Updater(fail, true);
     await quiet.check({ quiet: true });
     expect(quiet.state.kind).toBe('idle');
     const loud = new Updater(fail, true);
     await loud.check();
-    expect(loud.state).toEqual({ kind: 'error', message: 'boom' });
+    expect(loud.state).toEqual({
+      kind: 'error',
+      message: 'アップデートを確認できませんでした。インターネット接続を確認して、しばらくしてからお試しください',
+    });
+    expect(warn.mock.calls).toEqual([
+      ['update check failed:', cause],
+      ['update check failed:', cause],
+    ]);
+    warn.mockRestore();
   });
 
-  it('Android: APK が無ければ、そう伝える（取得はしない）', async () => {
+  it('Android: APK が無ければ、確認の失敗にする', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const u = new Updater(
       backend({ kind: () => 'android', fetchLatestAndroid: async () => ({ tag_name: 'v2.0.0', body: null, assets: [] }) }),
       true,
     );
     await u.check();
-    expect(u.state).toEqual({ kind: 'error', message: 'v2.0.0 に APK がありません' }); // quiet でないので error
+    expect(u.state.kind).toBe('error'); // quiet でないので error
+    expect(String(warn.mock.calls[0]?.[1])).toContain('v2.0.0 に APK がありません');
+    warn.mockRestore();
   });
 });

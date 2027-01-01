@@ -81,7 +81,7 @@
     {:else if st.kind === 'installing'}
       <StatusLine kind="muted" busy>アップデートしています…</StatusLine>
     {:else if st.kind === 'error'}
-      <StatusLine kind="error">エラー: {st.message}</StatusLine>
+      <StatusLine kind="error">{st.message}</StatusLine>
     {/if}
 
     {#if st.kind === 'available' || st.kind === 'permission' || st.kind === 'error'}
