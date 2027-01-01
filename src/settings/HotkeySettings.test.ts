@@ -140,8 +140,6 @@ describe('HotkeySettings', () => {
   });
 });
 
-// ---- 文言・振る舞いの選び方（options）・節なし・行の追加（rowExtra） ----
-
 describe('HotkeySettings の選び方', () => {
   const flat = [
     { id: 'new', name: '新規', description: '文書を作る' },
@@ -247,8 +245,6 @@ describe('HotkeySettings の選び方', () => {
 });
 
 type HotkeyItemLike = { id: string };
-
-// ---- 連続して押すキーの記録・検索欄 ----
 
 describe('HotkeySettings: sequences・search', () => {
   const items = [

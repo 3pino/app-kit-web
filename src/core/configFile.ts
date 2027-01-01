@@ -1,10 +1,4 @@
-/**
- * Helpers for file-backed app configuration (paired with `tauri-kit::config_watch` on desktop):
- * - Subscribe to external edit / error events (`works-config-changed` / `works-config-error`).
- * - Debounce and serialize app writes so rapid UI changes coalesce into a single disk write.
- * - One-time import from `localStorage` with tombstone semantics so cleared or edited files are
- *   never overwritten by stale `localStorage` entries.
- */
+/** Helpers for file-backed app configuration (paired with `tauri-kit::config_watch` on desktop). */
 import { getItem, setItem } from './storage';
 
 /** Matches `tauri_kit::config_watch::EVENT_CONFIG_CHANGED`. */
@@ -137,10 +131,7 @@ export type DebouncedWriter<T> = {
   pending(): boolean;
 };
 
-/**
- * Coalesces rapid self-writes and serializes them so out-of-order writes cannot overwrite
- * newer settings. Call `flush()` on shutdown and `cancel()` when applying an external edit.
- */
+/** Coalesces rapid self-writes and serializes them so out-of-order writes cannot overwrite newer settings. */
 export function createDebouncedWriter<T>(
   options: DebouncedWriterOptions<T>,
 ): DebouncedWriter<T> {

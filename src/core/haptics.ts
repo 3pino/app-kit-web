@@ -29,7 +29,7 @@ export type Haptics = {
   start: () => () => void;
 };
 
-/** ネイティブの振動の口（プラグイン名）。コマンドは vibrate と set_enabled */
+/** ネイティブの振動のプラグイン名。コマンドは vibrate と set_enabled */
 export const HAPTICS_PLUGIN = 'haptics';
 
 export function createHaptics(options: HapticsOptions): Haptics {

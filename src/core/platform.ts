@@ -31,7 +31,6 @@ function config(): PlatformConfig {
 
 /**
  * Rust が入れるグローバルの名前を決める。アプリの起動の最初（判定を呼ぶ前）に 1 回呼ぶ。既定は `__APP_PLATFORM__`。
- * 例: disnans は '__DISNANS_PLATFORM__'（app/src/lib/platformGlobal.ts で呼ぶ）
  */
 export function configurePlatform(opts: { globalName: string }): void {
   config().globalName = opts.globalName;

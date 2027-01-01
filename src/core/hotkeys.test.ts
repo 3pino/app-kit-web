@@ -87,7 +87,6 @@ describe('マウスの戻る・進むのボタン', () => {
   });
 });
 
-// ---- オプション（HotkeyOptions）。既定は上の試験のまま ----
 const DISNANS = { meta: 'separate', ctrl: 'Mod', letters: 'key-then-code', plus: 'Plus' } as const;
 
 describe('HotkeyOptions: Meta を別の修飾キーにする（separate）', () => {

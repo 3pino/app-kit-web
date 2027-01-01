@@ -1,4 +1,4 @@
-// 拡大表示のビューアー（画像・PDF など。components/viewers/）が共通で使う、指・マウスの操作を受け取る処理（Svelte の action）。
+// 拡大表示のビューアー（画像・PDF など）が共通で使う、指・マウスの操作を受け取る処理（Svelte の action）。
 // 受けるのは「ピンチ（2 本指）・1 本指の移動・タップ／ダブルタップ・Ctrl+ホイール（トラックパッドのピンチ）」。
 // 倍率や位置の計算は、受け取った側（ビューアー）が持つ。
 // - タッチは Touch Events で受ける（2 本指の touchmove を止めて、ブラウザのスクロール・拡大に取られないようにするため。
@@ -115,7 +115,6 @@ export function zoomGesture(node: HTMLElement, initial: ZoomGestureOptions) {
     opts.tap?.(p, double);
   }
 
-  // ---- タッチ ----
   function onTouchStart(e: TouchEvent): void {
     for (const t of e.changedTouches) down(t.identifier, local(t));
   }
@@ -128,8 +127,8 @@ export function zoomGesture(node: HTMLElement, initial: ZoomGestureOptions) {
     for (const t of e.changedTouches) up(t.identifier, e.type === 'touchend' ? local(t) : null);
   }
 
-  // ---- マウス（タッチ・ペンは Touch Events の側で受ける） ----
   function onPointerDown(e: PointerEvent): void {
+    // タッチ・ペンは Touch Events の側で受ける
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, a, input')) return;
     try {

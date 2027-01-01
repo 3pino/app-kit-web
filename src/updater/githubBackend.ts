@@ -30,7 +30,6 @@ export function releasesUrl(repo: string): string {
   return `https://github.com/${repo}/releases/latest`;
 }
 
-/** GitHub の API の、最新のリリースのアドレス */
 export function latestApiUrl(repo: string): string {
   return `https://api.github.com/repos/${repo}/releases/latest`;
 }
@@ -133,7 +132,6 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
   };
 }
 
-/** Creates an Updater wired to GitHub releases and Tauri/APK updates. */
 export function createGithubUpdater(opts: GithubUpdateBackendOptions & UpdaterOptions, supported = isTauri()): Updater {
   return new Updater(createGithubUpdateBackend(opts), supported, { confirm: opts.confirm });
 }

@@ -13,7 +13,6 @@ export type NativeDropEvent = {
   position: { x: number; y: number } | null;
 };
 
-/** Tauri の物理ピクセルの位置を CSS ピクセルにする */
 export function toCssPoint(physical: { x: number; y: number }, dpr: number): { x: number; y: number } {
   const d = dpr > 0 ? dpr : 1;
   return { x: physical.x / d, y: physical.y / d };
@@ -90,7 +89,7 @@ export async function readDroppedFiles(paths: string[]): Promise<{ files: File[]
   return { files, failed };
 }
 
-// ---- OS からのフォルダ・ファイルのドロップ（エクスプローラーのコピー用の入力）----
+// OS からのフォルダ・ファイルのドロップ。
 // Linux（ネイティブのドロップ）: Rust が根を覚え、JS は根の中だけを列挙・読む（os_drop.rs）。
 // Windows（HTML5 のドロップ）: webkitGetAsEntry でフォルダの中まで走査する（ブラウザの API）。
 // どちらも同じ形で返す: rel は最初の名前から始まり `/` で区切る。空のフォルダも入る。読むのは read() を呼んだときだけ。
@@ -122,7 +121,6 @@ async function defaultCall<T>(command: string, args?: Record<string, unknown>): 
   return invoke<T>(command, args);
 }
 
-/** 名前の連結（`/` 区切り） */
 export function joinRel(parent: string, name: string): string {
   return parent === '' ? name : `${parent}/${name}`;
 }
