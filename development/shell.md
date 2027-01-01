@@ -1,6 +1,6 @@
 # shell（画面の土台の状態と部品）
 
-最終更新: v0.23.0
+最終更新: v0.30.4
 
 `@3pino/app-kit-web/shell` と `@3pino/app-kit-web/shell/Toasts.svelte`・`@3pino/app-kit-web/shell/ConfirmDialog.svelte`。
 
@@ -37,7 +37,7 @@ export const ui = new Ui('home');
 
 ## startAppShell（App.svelte の起動処理）
 
-App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I と F12。デスクトップの Tauri のみ。アプリの Rust 側に `open_devtools` コマンドが必要で、tauri-kit が提供する）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）・ui-kit-web の `Select` の一覧を戻る操作で閉じる（`backLayer` か `confirmLayer` を渡したとき）。
+App.svelte の初期化の中で 1 回呼ぶ（中で `onMount` と `$effect` を使う）。まとめて始めるもの: 画面の高さ（`startViewportSync`）・拡大の止め（`startZoomGuard`）・右クリックのメニューの止め・外部リンクを OS のブラウザで開く・開発者ツール（Ctrl+Shift+I と F12。デスクトップの Tauri のみ。アプリの Rust 側に `open_devtools` コマンドが必要で、tauri-kit が提供する）・Alt+← の戻る・Android の戻るボタン（`startBackNav`）・確認を戻る操作で取り消す（`confirmLayer` を渡したとき）・ui-kit-web の `Select` の一覧を戻る操作で閉じる（`backLayer` か `confirmLayer` を渡したとき）・ui-kit-web のツールチップ（[`installTooltips`](https://github.com/3pino/ui-kit-web/blob/main/development/ui.md#ツールチップ)）。
 
 ```ts
 startAppShell({

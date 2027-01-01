@@ -1,8 +1,8 @@
 // The shared startup of a root component: viewport and zoom, the context menu,
 // external links, the developer tools key, back (Alt+Left and Android's back button), cancelling a confirmation with back,
-// and closing the open list of @3pino/ui-kit-web's Select with back.
+// closing the open list of @3pino/ui-kit-web's Select with back, and the tooltips of @3pino/ui-kit-web.
 // Call it while the component initializes (it uses onMount and $effect).
-import { setBackLayer, type BackLayer } from '@3pino/ui-kit-web';
+import { installTooltips, setBackLayer, type BackLayer } from '@3pino/ui-kit-web';
 import { onMount, untrack } from 'svelte';
 import { isBackKey, startBackNav } from '../core/backNav';
 import { startContextMenuGuard } from '../core/contextMenu';
@@ -75,6 +75,8 @@ export function startAppShell(opts: AppShellOptions): void {
   const backLayer: BackLayer | undefined = opts.backLayer ?? (layers && ((close) => layers.pushLayer(close)));
 
   onMount(() => {
+    // Draws the `title` that plugins and libraries set, too
+    installTooltips();
     const previousBackLayer = backLayer ? setBackLayer(backLayer) : null;
     const stopViewport = startViewportSync();
     const stopZoom = startZoomGuard();

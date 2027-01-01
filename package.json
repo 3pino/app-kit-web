@@ -112,8 +112,8 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@3pino/design-system": ">=0.11.0",
-    "@3pino/ui-kit-web": ">=0.7.0",
+    "@3pino/design-system": ">=0.12.3",
+    "@3pino/ui-kit-web": ">=0.8.10",
     "@lucide/svelte": "^1.74.0",
     "@tauri-apps/api": "^2.12.2",
     "@tauri-apps/plugin-fs": "^2.0.0",
@@ -140,8 +140,8 @@
     }
   },
   "devDependencies": {
-    "@3pino/design-system": "github:3pino/design-system#v0.12.2",
-    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.9",
+    "@3pino/design-system": "github:3pino/design-system#v0.12.3",
+    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.10",
     "@lucide/svelte": "^1.74.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/api": "^2.12.2",
