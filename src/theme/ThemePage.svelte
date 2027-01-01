@@ -13,10 +13,12 @@
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import Toggle from '@3pino/ui-kit-web/Toggle.svelte';
   import { moveItem } from '@3pino/ui-kit-web/sortable';
+  import type { Snippet } from 'svelte';
   import type { ThemeChange, ThemeScope, ThemeStore } from './theme.svelte';
 
   // テーマの画面。「全アプリ」と「このアプリ」を切り替えて、使うテーマと順番を選ぶ。
-  let { theme, onback }: { theme: ThemeStore; onback: () => void } = $props();
+  // children は、一覧の下に置くアプリごとの表示（ウィンドウの外に描く物の見本など）。
+  let { theme, onback, children }: { theme: ThemeStore; onback: () => void; children?: Snippet } = $props();
 
   let tab = $state<ThemeScope>('all');
   // 並べ替えた直後から、返り値が届くまでの並び
@@ -94,6 +96,7 @@
     {#if error}
       <StatusLine kind="error">{error}</StatusLine>
     {/if}
+    {@render children?.()}
   {/if}
 </Page>
 
