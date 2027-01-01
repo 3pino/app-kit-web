@@ -180,8 +180,10 @@ describe('Updater with tauri-plugin-update-restart', () => {
   });
 
   it('Windows: does not run the installer when the app cannot save', async () => {
+    const recordFailure = vi.fn();
     const { log, updater, install } = setup({
       os: 'windows',
+      backend: { recordFailure },
       plugin: {
         prepare: async () => {
           throw new Error('cannot save what must not be lost');
@@ -191,6 +193,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     await install();
     expect(log).toEqual(['status', 'download']);
     expect(updater.state).toEqual({ kind: 'error', message: 'cannot save what must not be lost', unsaved: true });
+    expect(recordFailure.mock.calls).toEqual([['update-failed stage=install kind=save']]);
   });
 
   it('Linux: a dismissed password prompt changes nothing', async () => {
@@ -201,7 +204,9 @@ describe('Updater with tauri-plugin-update-restart', () => {
   });
 
   it('Linux: does not restart when dpkg fails', async () => {
+    const recordFailure = vi.fn();
     const { log, updater, install } = setup({
+      backend: { recordFailure },
       plugin: {
         installDeb: async () => {
           throw 'dpkg failed: x';
@@ -211,6 +216,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     await install();
     expect(log).toEqual(['status', 'download_deb 3', 'close_deb 7']);
     expect(updater.state).toEqual({ kind: 'error', message: UPDATE_FAILED });
+    expect(recordFailure.mock.calls).toEqual([['update-failed stage=install kind=install']]);
   });
 
   it('Linux: asks again before the password prompt about work that started during the download', async () => {

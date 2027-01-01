@@ -84,6 +84,18 @@ describe('createGithubUpdateBackend', () => {
     await expect(b.installAndroid!()).rejects.toThrow('Android');
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
+
+  it('writes a failed update to the diagnostic log, inside Tauri only', async () => {
+    const b = createGithubUpdateBackend({ repo: REPO });
+    const line = 'update-failed stage=check kind=network';
+    b.recordFailure!(line);
+    mocks.tauri = true;
+    // An app without the diag plugin rejects this, which must not matter
+    mocks.invoke.mockRejectedValue('plugin diag not found');
+    b.recordFailure!(line);
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalled());
+    expect(mocks.invoke.mock.calls).toEqual([['plugin:diag|diag_write_batch', { entries: [{ level: 'warn', scope: 'update', message: line }] }]]);
+  });
 });
 
 describe('createGithubUpdateBackend（Android）', () => {
@@ -106,6 +118,7 @@ describe('createGithubUpdateBackend（Android）', () => {
     await expect(b.fetchLatestAndroid()).rejects.toThrow('リリースが見つかりません');
     vi.stubGlobal('fetch', vi.fn(async () => json({}, 503)));
     await expect(b.fetchLatestAndroid()).rejects.toThrow('GitHub に接続できません');
+    await expect(b.fetchLatestAndroid()).rejects.toHaveProperty('status', 503);
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
