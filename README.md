@@ -21,7 +21,7 @@ Rust・Kotlin 側（`apk-updater`・`diag`・`haptics`・`pinohub`・`shizuku`�
 
 ソースのまま配ります（ビルド済みの JS は出しません）。取り込む側の Vite が、TypeScript と Svelte を変換します。
 
-- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.30.4"` のようにタグで固定する。
+- 取り込み方: `package.json` に `"@3pino/app-kit-web": "github:3pino/app-kit-web#v0.30.5"` のようにタグで固定する。
 - 依存（peer）: `@3pino/design-system`（見た目）・`@3pino/ui-kit-web`（部品と gesture）・`@lucide/svelte`・`svelte` ^5.57。`@tauri-apps/api` と `@tauri-apps/plugin-*`（`fs`・`opener`・`process`・`updater`）は、使う機能があるときのみ（任意）。
 - 取り込むときは、アプリの `vite.config.ts` の `optimizeDeps.exclude` に入れる（事前バンドルは JS のみを想定するため）。
 - 試験の vitest で `vi.mock` を効かせるなら、`server.deps.inline` に入れる。
