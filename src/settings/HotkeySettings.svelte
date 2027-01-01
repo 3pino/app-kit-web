@@ -25,7 +25,7 @@
       reset?: (name: string) => string;
       remove?: (name: string, key: string) => string;
     };
-    /** 連続して押すキー（`G G`）を記録できるか（既定 false）。true のときは、「＋」でキーを記録するダイアログ（`settings/KeyRecordDialog.svelte`）を開く。時間では確定しない。使う側の照合は core/hotkeys の matchesHotkey */
+    /** 連続して押すキー（`G G`）を記録できるか（既定 false）。true のときは、「＋」でキーを記録するダイアログ（`settings/KeyRecordDialog.svelte`）を開く。時間では確定しない。照合は core/hotkeys の matchesHotkey */
     sequences?: boolean;
     /** 一覧の上に、操作の名前・説明・キーで絞る検索欄を出すか（既定 false。絞っているあいだは、節をすべて開く） */
     search?: boolean;
@@ -51,8 +51,8 @@
   import KeyRecordDialog from './KeyRecordDialog.svelte';
 
   // 設定の「ホットキー」の画面: 操作ごとに、キーを複数決められる（追加・外す・既定に戻す）。
-  // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、使う側が渡す（保存先・既定は、アプリが決める）。
-  // 記録のあいだは、押したキーを、他の操作に渡さない（window の捕捉の段で止める。使う側にも onrecording で通知する）。Esc も、他のキーと同じように記録できる。
+  // 何があるか（commands・groups）と、いまのキー・保存（keys・isCustom・add・remove・reset）は、引数で受け取る（保存先と既定は持たない）。
+  // 記録のあいだは、押したキーを、他の操作に渡さない（window の捕捉の段で止める。onrecording でも通知する）。Esc も、他のキーと同じように記録できる。
   // 記録をやめるのは、もう一度「＋」を押す・他を押してフォーカスが外れる、とき。マウスの「戻る」「進む」のボタンも記録できる。
   // 節（まとまり）は、見出しを押して、開く・折りたたむ（初めは、折りたたんである）。`groups` を渡さなければ、節を作らず、ひとつの並びで出す。
   // ホットキーの規則（Meta の扱い・Ctrl の書き方など）は `hotkeys`（core/hotkeys の HotkeyOptions）で渡す。
@@ -87,7 +87,7 @@
     add: (id: string, key: string) => void;
     remove: (id: string, key: string) => void;
     reset: (id: string) => void;
-    /** キーの記録を始めた・やめた（記録のあいだは、使う側のホットキーを働かせない） */
+    /** キーの記録を始めた・やめた。記録のあいだは、ホットキーを働かせないこと */
     onrecording?: (recording: boolean) => void;
     /** キーの規則（省くと既定） */
     hotkeys?: HotkeyOptions;
@@ -171,7 +171,7 @@
 
   $effect(() => {
     const on = recording !== null;
-    // 通知の処理は、使う側の状態を書く。この効果の依存にしない
+    // 通知の処理が状態を書いても、この効果の依存にしない
     untrack(() => onrecording?.(on));
     if (!on) {
       untrack(() => (pending = []));

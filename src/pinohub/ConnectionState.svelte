@@ -12,7 +12,7 @@
   import type { ConnectionView } from './index';
 
   // 画面の中央に出す接続の状態: 題、2 行目、経路（このデバイス → Pinohub → サーバーのデバイス → サーバー）、ボタン。
-  // 中身は pinohub/index の blockedView・causeView か、アプリが作る ConnectionView。縦に並ぶ親の残りを占める。
+  // 中身は ConnectionView（pinohub/index の blockedView・causeView が返すものなど）。縦に並ぶ親の残りを占める。
 
   let {
     view,
@@ -76,7 +76,7 @@
     gap: var(--space-4);
     color: var(--text-muted);
     font-size: var(--fs-base);
-    /* いつ出すかは、置く側が決める。題と同時に出す */
+    /* loader だけ遅れて現れないように、題と同時に出す */
     --loader-delay: 0ms;
   }
   h2,

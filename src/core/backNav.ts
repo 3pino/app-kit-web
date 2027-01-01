@@ -5,7 +5,7 @@
 // WebView（Chromium）は、ユーザーの操作の外で積んだ履歴の手前を、戻るで飛ばす（履歴の操作への対策）。
 // 操作の外（起動時・戻った直後）には積まず、次の操作（タップ・キー）まで待って積む
 
-/** 既定の state のキー（アプリごとに変えてよい。startBackNav の opts.depthKey） */
+/** 既定の state のキー（startBackNav の opts.depthKey で変えられる） */
 const DEFAULT_DEPTH_KEY = 'appDepth';
 
 export type BackNav = {

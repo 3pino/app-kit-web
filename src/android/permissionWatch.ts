@@ -6,7 +6,7 @@ import { shizuku, type NamedSetting } from './index';
 export interface PermissionWatchOptions {
   /** いま必要な設定（機能のオン・オフで変わる） */
   items: () => NamedSetting[];
-  /** 確認のたびに、不足しているものを受ける（ナビの印など） */
+  /** 確認のたびに、不足しているものを受ける */
   onmissing: (missing: NamedSetting[]) => void;
   /** Pinohub の権限の通知から開かれた */
   onopen?: () => void;

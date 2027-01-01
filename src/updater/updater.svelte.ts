@@ -3,12 +3,12 @@ import type { RestartPlugin, UpdateStatus } from './restartPlugin';
 import type { AndroidRelease, DesktopDownloadEvent, DesktopUpdate, UpdateState } from './types';
 
 // アプリ自身のアップデート（デスクトップは Tauri のアップデーター、Android は APK を直接入れる）。
-// 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend の向こう側。アプリが渡す。
+// 仕組みに触る部分（Tauri の呼び出し・GitHub への問い合わせ・APK のインストール）は UpdateBackend として受け取る。
 
 export type UpdateBackend = {
   /** 更新の仕組み。'none' なら何もしない（ブラウザの開発など） */
   kind(): 'desktop' | 'android' | 'none';
-  /** いまの版（取れなければ例外。表示できないだけなので呼び出し側は無視してよい） */
+  /** いまの版（取れなければ例外。表示できないだけなので、無視してよい） */
   version(): Promise<string>;
   /** デスクトップ: 新しい版があれば、その更新。無ければ null */
   checkDesktop(): Promise<DesktopUpdate | null>;
@@ -74,7 +74,7 @@ export class Updater {
   readonly supported: boolean;
   private apply: (() => Promise<void>) | null = null;
   private busy = false;
-  /** Also settable later, for an app whose confirmation dialog does not exist yet when this is made */
+  /** Also settable later, when the confirmation dialog does not exist yet as this is made */
   confirm: UpdateConfirm | undefined;
 
   constructor(
@@ -309,8 +309,8 @@ export class Updater {
 
   /**
    * With the plugin: download, then save and interrupt, then install, so that what is done during the download is saved
-   * too. If saving fails, nothing is installed. Where downloading and installing are one command (Pinohub without
-   * `update_download`), save before it. The app goes on running until the install replaces it, so save once more after
+   * too. If saving fails, nothing is installed. Where downloading and installing are one command (`downloadAndroid`
+   * answers false or is left out), save before it. The app goes on running until the install replaces it, so save once more after
    */
   private async installOnAndroid(url: string, available: UpdateState): Promise<void> {
     const plugin = this.backend.restartPlugin;
@@ -324,7 +324,7 @@ export class Updater {
     const progress = (p: { downloaded: number; total: number | null }) => {
       if (this.state.kind === 'downloading') this.state = { kind: 'downloading', ...p };
     };
-    // A download that is held can be lost before the install (Pinohub restarted or failed): it is then done again
+    // A download that is held can be lost before the install: it is then done again
     for (let again = 2; ; again--) {
       this.state = { kind: 'downloading', downloaded: 0, total: null };
       // Without the plugin there is nothing to do between the two

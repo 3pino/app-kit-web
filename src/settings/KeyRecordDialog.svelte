@@ -10,10 +10,10 @@
   import { resetHotkeySequence } from '../core/hotkeys';
 
   // キーを記録するダイアログ: 記録した並びと、「クリア」「キャンセル」「記録終了」。
-  // 何を記録して、どう並べるかは、使う側が決める（押した・離したを onkeydown・onkeyup で受け取り、children で並びを描く）。
+  // 何を記録して、どう並べるかは持たない（押した・離したは onkeydown・onkeyup へ渡し、並びは children で描く）。
   // 開いているあいだ、キーはすべてここで受けて、他の操作には渡さない。押しっぱなしの繰り返しは渡さない。
   // Enter・Esc だけを押して、ボタンが塗られきってから離すと、「記録終了」「キャンセル」になる。
-  // それ以外は、Enter・Esc も他のキーと同じに使う側へ渡す（短く押す・修飾キーと押す・押しながら他のキーを押す）。
+  // それ以外は、Enter・Esc も他のキーと同じに onkeydown へ渡す（短く押す・修飾キーと押す・押しながら他のキーを押す）。
   // 判定は離したときなので、長く押しながら使うキーにもできる。
 
   let {
@@ -33,11 +33,11 @@
     title: string;
     /** まだ何も記録していない（「記録終了」「クリア」を押せない） */
     empty: boolean;
-    /** 記録はあるが、このままでは確定できない（理由は、使う側が extra に出す） */
+    /** 記録はあるが、このままでは確定できない（理由は extra に出す） */
     blocked?: boolean;
     onkeydown: (e: KeyboardEvent) => void;
     onkeyup?: (e: KeyboardEvent) => void;
-    /** ウィンドウが外れた（離したことが届かないので、使う側は押しているキーを忘れる） */
+    /** ウィンドウが外れた。離したことが届かないので、押しているキーは忘れること */
     onblur?: () => void;
     onfinish: () => void;
     oncancel: () => void;
@@ -46,16 +46,16 @@
     width?: number;
     /** 記録した並び */
     children: Snippet;
-    /** 並びの下に足す、アプリごとの内容 */
+    /** 並びの下に足す内容 */
     extra?: Snippet;
   } = $props();
 
   /** 長押しの判定中の Enter・Esc（ボタンを塗る） */
   let holding = $state<'Enter' | 'Escape' | null>(null);
-  /** その押下。まだ使う側に渡していない */
+  /** その押下。まだ onkeydown へ渡していない */
   let waiting: { id: string; down: KeyboardEvent; full: boolean } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** 使う側に渡して、まだ離していないキー */
+  /** onkeydown へ渡して、まだ離していないキー */
   const pressed = new Set<string>();
 
   const idOf = (e: KeyboardEvent): string => (e.code && e.code !== 'Unidentified' ? e.code : e.key);

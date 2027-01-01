@@ -1,6 +1,6 @@
 // The screen state of an app with tabs: the shared Shell (toasts, confirmations), the current tab,
 // whether the screen is narrow (mobile), and the layers the back action closes (sub-pages, dialogs).
-// Apps extend it with their own state (for example the settings sub-page) and override `tabChanged`.
+// Extend it for more state (for example a settings sub-page) and override `tabChanged`.
 import { Shell } from './shell.svelte';
 
 /** The width breakpoint (@3pino/design-system: 767px and below is mobile). */
@@ -54,7 +54,7 @@ export class TabUi<T extends string> {
 
   confirm = (opts: Parameters<Shell['confirm']>[0]): Promise<boolean> => this.shell.confirm(opts);
 
-  /** Called by selectTab after the tab changes and before the open layers close (reset the app's own sub-pages here). */
+  /** Called by selectTab after the tab changes and before the open layers close (reset sub-pages here). */
   protected tabChanged(_tab: T): void {}
 
   /** Shows the tab and closes the sub-pages and dialogs that were open. */

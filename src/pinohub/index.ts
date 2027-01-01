@@ -54,7 +54,7 @@ export function openPinohub(): Promise<void> {
 }
 
 export interface PinohubWatch {
-  /** いま読み直す（アプリの接続が失敗したときなど） */
+  /** いま読み直す（次の回を待たない） */
   refresh(): Promise<void>;
   stop(): void;
 }
@@ -271,7 +271,7 @@ function isTailnetAddress(url: string): boolean {
 
 /**
  * アプリがサーバーに届かなかった（HTTP の応答が無い）ときの、Pinohub から分かる原因。確かでなければ null
- * （アプリが自分で判定する: サーバーの停止など）。tailnet の起動中は「接続中」。接続できない状態は `blockedView`。
+ * （サーバーの停止などは、Pinohub からは分からない）。tailnet の起動中は「接続中」。接続できない状態は `blockedView`。
  * ボタンは `openPinohub()`
  */
 export function causeView(server: PinohubServer, android: boolean = isAndroid()): ConnectionView | null {

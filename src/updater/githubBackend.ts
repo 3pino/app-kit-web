@@ -1,4 +1,4 @@
-// GitHub のリリースと Tauri の updater を使う UpdateBackend（アプリごとの違いは、リポジトリ名と kind だけ）。
+// GitHub のリリースと Tauri の updater を使う UpdateBackend。
 //  - デスクトップ: Tauri の updater（latest.json の署名を、tauri.conf.json の公開鍵で確認する）と、入れ替えたあとの再起動。
 //  - Android: GitHub の最新のリリースから APK を探し、共通のプラグイン（3pino/tauri-kit の apk-updater）で取って、インストーラーへ渡す。
 //    取ってよい場所は、tauri.conf.json の plugins.apk-updater.repo（アプリのリリースだけ）。署名の照合はインストーラーが行う。

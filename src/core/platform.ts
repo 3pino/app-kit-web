@@ -1,8 +1,8 @@
 // デバイスの判定（土台）。
-// Tauri では、Rust がアプリごとに決めた名前の WebView のグローバル（既定は `__APP_PLATFORM__`。アプリは configurePlatform で名前を決める）に
+// Tauri では、Rust が WebView のグローバル（名前の既定は `__APP_PLATFORM__`。configurePlatform で変えられる）に
 // デバイスの事実（OS・Android か・デスクトップか）を入れる。値が正しい形で有れば、それを使う（UA 文字列を見ない）。
 // 無い・壊れている項目は、UA などから推測する（安全側）。
-// アプリごとの方針（何ができるか）は、アプリ側が持つ（このファイルは OS の判定だけ）。
+// 判定するのは OS のことだけ（何ができるかの方針は持たない）。
 
 /** Rust が入れるデバイスの事実（JSON は camelCase） */
 export type InjectedPlatform = {
@@ -12,7 +12,7 @@ export type InjectedPlatform = {
   desktop: boolean;
   /** Android の Tauri か */
   android: boolean;
-  /** アプリごとの方針。形が違えば null（アプリ側が推測に戻す） */
+  /** 方針（中身は解釈しない）。形が違えば null */
   capabilities: Record<string, unknown> | null;
 };
 
@@ -30,13 +30,13 @@ function config(): PlatformConfig {
 }
 
 /**
- * Rust が入れるグローバルの名前を決める。アプリの起動の最初（判定を呼ぶ前）に 1 回呼ぶ。既定は `__APP_PLATFORM__`。
+ * Rust が入れるグローバルの名前を決める。起動の最初（判定を呼ぶ前）に 1 回呼ぶこと。既定は `__APP_PLATFORM__`。
  */
 export function configurePlatform(opts: { globalName: string }): void {
   config().globalName = opts.globalName;
 }
 
-/** Rust が入れたデバイスの事実。無い・形が違うときは null（呼び出し側は推測する） */
+/** Rust が入れたデバイスの事実。無い・形が違うときは null */
 export function injectedPlatform(): InjectedPlatform | null {
   if (typeof window === 'undefined') return null;
   const raw = (window as unknown as Record<string, unknown>)[config().globalName];

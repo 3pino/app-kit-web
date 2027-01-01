@@ -1,6 +1,6 @@
 <script lang="ts" generics="A">
-  // 通知の並び（土台）。どの通知を出すか・消すかは呼び出し側が決める（shell の Shell.toasts と dismiss）。
-  // 送信者のアイコンなど、アプリ固有の見た目は avatar の snippet で受ける（無ければ出さない）。
+  // 通知の並び（土台）。出す通知と消す操作は受け取る（shell の Shell.toasts と dismiss）。
+  // アイコンなどの見た目は avatar の snippet で受ける（無ければ出さない）。
   import X from '@lucide/svelte/icons/x';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import type { Snippet } from 'svelte';
@@ -66,7 +66,7 @@
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     font-size: var(--fs-base);
-    /* 通知の本体は押せない（上の ≡ などを覆わない）。押せるのは中のボタン（操作・閉じる）だけ */
+    /* 通知の本体は押せない（下の画面の操作を覆わない）。押せるのは中のボタン（操作・閉じる）だけ */
     pointer-events: none;
     animation: drop 0.18s ease-out;
   }

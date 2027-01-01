@@ -153,7 +153,7 @@ export class ThemeStore {
     setItem(this.cacheKey, state.css.length > 0 && cache.length <= MAX_CACHE_CHARS ? cache : null);
   }
 
-  // adoptedStyleSheets は、本体・後から読み込んだ部品・プラグインの CSS のどれよりも後になる
+  // adoptedStyleSheets は、<style>・<link> のどの CSS よりも後になる（後から読み込んだものにも勝つ）
   private apply(css: string[]): void {
     if (css.length === 0 && this.sheets.length === 0) return;
     const others = document.adoptedStyleSheets.filter((s) => !this.sheets.includes(s));
