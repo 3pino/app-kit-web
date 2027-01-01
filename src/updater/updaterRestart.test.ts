@@ -8,6 +8,8 @@ import type { DesktopUpdate } from './types';
 // The update button with tauri-plugin-update-restart: the plugin, the updater's `Update` and the dialog are fakes
 
 const idle: UpdateStatus = { work: [], mark: 'a:0' };
+const DOWNLOAD_FAILED = 'ダウンロードできませんでした。インターネット接続を確認して、しばらくしてからお試しください';
+const UPDATE_FAILED = 'アップデートできませんでした';
 const busy = (mark: string, ...labels: string[]): UpdateStatus => ({ work: labels.map((label) => ({ kind: label, label })), mark });
 
 type Options = {
@@ -174,7 +176,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     });
     await install();
     expect(log).toEqual(['status', 'download', 'prepare a:0', 'abort']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'cancelled by the user' });
+    expect(updater.state).toEqual({ kind: 'error', message: UPDATE_FAILED });
   });
 
   it('Windows: does not run the installer when the app cannot save', async () => {
@@ -208,7 +210,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     });
     await install();
     expect(log).toEqual(['status', 'download_deb 3', 'close_deb 7']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'dpkg failed: x' });
+    expect(updater.state).toEqual({ kind: 'error', message: UPDATE_FAILED });
   });
 
   it('Linux: asks again before the password prompt about work that started during the download', async () => {
@@ -259,7 +261,7 @@ describe('Updater with tauri-plugin-update-restart', () => {
     const { log, updater, install } = setup({ os, ...failing });
     await install();
     expect(log).toEqual(['status']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+    expect(updater.state).toEqual({ kind: 'error', message: DOWNLOAD_FAILED });
   });
 
   it('Linux: does not install when the second question is cancelled', async () => {
@@ -410,7 +412,7 @@ describe('Updater with tauri-plugin-update-restart on Android', () => {
     const { log, updater, install } = android({ backend: { downloadAndInstallAndroid: download } });
     await install();
     expect(log).toEqual(['status', 'prepare a:0']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+    expect(updater.state).toEqual({ kind: 'error', message: DOWNLOAD_FAILED });
     await install();
     expect(download).toHaveBeenCalledTimes(2);
     expect(updater.state).toEqual(installing);
@@ -523,14 +525,14 @@ describe('Updater with tauri-plugin-update-restart on Android, downloading befor
     const { log, updater, install } = split({}, { downloadAndroid: async () => Promise.reject('offline') });
     await install();
     expect(log).toEqual(['status']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'offline' });
+    expect(updater.state).toEqual({ kind: 'error', message: DOWNLOAD_FAILED });
   });
 
-  it('shows why the install failed, and saves no more', async () => {
+  it('shows that the install failed, and saves no more', async () => {
     const { log, updater, install } = split({}, { installAndroid: async () => Promise.reject('no installer') });
     await install();
     expect(log).toEqual(['status', 'download', 'prepare a:0']);
-    expect(updater.state).toEqual({ kind: 'error', message: 'no installer' });
+    expect(updater.state).toEqual({ kind: 'error', message: UPDATE_FAILED });
   });
 
   it('saves before it where the two cannot be done apart', async () => {
@@ -554,7 +556,7 @@ describe('Updater with tauri-plugin-update-restart on Android, downloading befor
     const { updater, install } = split({}, { installAndroid });
     await install();
     expect(installAndroid).toHaveBeenCalledTimes(3);
-    expect(updater.state).toEqual({ kind: 'error', message: 'インストールできませんでした' });
+    expect(updater.state).toEqual({ kind: 'error', message: UPDATE_FAILED });
   });
 
   it('is one step for an app without the plugin', async () => {

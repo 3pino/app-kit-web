@@ -85,14 +85,14 @@ describe('UpdateSettings（バージョンの行とアップデート）', () =>
 
   it('エラー: 理由とリリースページ', () => {
     const { openReleasePage } = setup({ state: { kind: 'error', message: '失敗' } });
-    expect(text()).toContain('エラー: 失敗');
+    expect(text()).toContain('失敗');
     button('リリースページを開く')!.click();
     expect(openReleasePage).toHaveBeenCalledOnce();
   });
 
   it('offers the update again, not the release page, when the app could not save', () => {
     const { install } = setup({ state: { kind: 'error', message: '入力中の内容を保存できません', unsaved: true } });
-    expect(text()).toContain('エラー: 入力中の内容を保存できません');
+    expect(text()).toContain('入力中の内容を保存できません');
     expect(text()).not.toContain('リリースページ');
     button('アップデート')!.click();
     expect(install).toHaveBeenCalledOnce();
