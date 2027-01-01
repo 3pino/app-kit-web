@@ -21,7 +21,7 @@ export type UpdateBackend = {
    * the app first). A failure does not stop the restart
    */
   afterInstall?(): Promise<void>;
-  /** Android: 最新のリリース（失敗は例外。メッセージは画面に出る） */
+  /** Android: 最新のリリース（失敗は例外。例外はログに残り、画面には決まった文が出る） */
   fetchLatestAndroid(): Promise<AndroidRelease>;
   /** Android: APK を入れてよいか（許可）。許可がなければ、許可の画面を開く */
   canInstallAndroid(): Promise<boolean>;
@@ -39,15 +39,24 @@ export type UpdateBackend = {
   openReleasePage(): Promise<void>;
 };
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+// Shown instead of what failed, which is in the words of the mechanism (mostly English); that goes to the log
+const CHECK_FAILED = 'アップデートを確認できませんでした。インターネット接続を確認して、しばらくしてからお試しください';
+const DOWNLOAD_FAILED = 'ダウンロードできませんでした。インターネット接続を確認して、しばらくしてからお試しください';
+const UPDATE_FAILED = 'アップデートできませんでした';
+
+function failureMessage(during: UpdateState['kind']): string {
+  if (during === 'checking') return CHECK_FAILED;
+  return during === 'downloading' ? DOWNLOAD_FAILED : UPDATE_FAILED;
 }
 
-/** The app could not be saved (`prepare`, `restart`): installing by hand would lose what it holds */
+/**
+ * The app could not be saved (`prepare`, `restart`): installing by hand would lose what it holds. Its message is the
+ * plugin's, written for the screen
+ */
 class NotSaved extends Error {}
 
 function notSaved(e: unknown): never {
-  throw new NotSaved(errorMessage(e));
+  throw new NotSaved(e instanceof Error ? e.message : String(e));
 }
 
 /** Asks the user; `confirm` of the app's `TabUi` or `Shell` */
@@ -93,7 +102,8 @@ export class Updater {
     try {
       await this.refresh(false);
     } catch (e) {
-      this.state = opts.quiet ? { kind: 'idle' } : { kind: 'error', message: errorMessage(e) };
+      console.warn('update check failed:', e);
+      this.state = opts.quiet ? { kind: 'idle' } : { kind: 'error', message: CHECK_FAILED };
     } finally {
       this.busy = false;
     }
@@ -110,8 +120,11 @@ export class Updater {
       await this.refresh(true);
       await this.apply?.();
     } catch (e) {
-      const message = errorMessage(e);
-      this.state = e instanceof NotSaved ? { kind: 'error', message, unsaved: true } : { kind: 'error', message };
+      console.warn('update failed:', e);
+      this.state =
+        e instanceof NotSaved
+          ? { kind: 'error', message: e.message, unsaved: true }
+          : { kind: 'error', message: failureMessage(this.state.kind) };
     } finally {
       this.apply = null;
       this.busy = false;

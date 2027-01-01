@@ -8,7 +8,7 @@ export type UpdateState =
   | { kind: 'permission' }
   | { kind: 'downloading'; downloaded: number; total: number | null }
   | { kind: 'installing' }
-  /** `unsaved`: the app could not save what must be kept and goes on. The same update can be tried again */
+  /** `message` is for the screen. `unsaved`: the app could not save what must be kept and goes on. The same update can be tried again */
   | { kind: 'error'; message: string; unsaved?: boolean };
 
 /** Tauri のアップデーター（デスクトップ）の取得の進み（plugin-updater の DownloadEvent と同じ形） */
