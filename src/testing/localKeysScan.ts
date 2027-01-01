@@ -1,4 +1,4 @@
-// localStorage の規則を、アプリの試験で止めるための走査（試験だけが使う。Node で動く。画面のコードからは読まない）。
+// localStorage の規則を試験で確認するための走査（Node で動く。画面のコードからは読まない）。
 // 規則: 1. 直接の localStorage / sessionStorage は、許した場所だけ（土台の core/storage を通す）。
 //       2. コードにある `<接頭辞>.…` のキーは、すべて登録してある（動的なキーは prefix の登録で当てる）。
 import { readdirSync, readFileSync, statSync } from 'node:fs';

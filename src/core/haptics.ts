@@ -2,9 +2,9 @@
 // WebView の navigator.vibrate は、押している最中は user activation が無く拒否されることがあるため。
 // それ以外は navigator.vibrate（対応していない環境では何もしない）。ネイティブの呼び出しが失敗しても握りつぶす。
 //
-// 使い方（アプリ）:
+// 使い方:
 //   const haptics = createHaptics({ isEnabled: () => settings.haptics });
-//   setHaptics(haptics.vibrate);            // @3pino/ui-kit-web/haptics（並べ替えの長押しの合図）も同じ振動にする
+//   setHaptics(haptics.vibrate);            // @3pino/ui-kit-web/haptics も同じ振動にする
 //   haptics.start();                         // 起動時と前面に戻るたびに、設定をネイティブへ送る
 //   設定が変わるたびに haptics.sync();      // （subscribe を渡せば、start が購読する）
 //

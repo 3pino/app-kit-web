@@ -1,6 +1,6 @@
 // The base of updates: the states (types), the checks' timing and the badge (updateCheck) and the state machine
-// (Updater). UpdateBackend is the interface to the mechanism; apps which use GitHub releases and Tauri's updater make
-// it with createGithubUpdateBackend (others write their own).
+// (Updater). UpdateBackend is the interface to the mechanism; createGithubUpdateBackend makes one for GitHub releases
+// and Tauri's updater.
 export * from './types';
 export * from './updateCheck';
 export { Updater, type UpdateBackend, type UpdateConfirm, type UpdaterOptions } from './updater.svelte';

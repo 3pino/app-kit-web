@@ -7,7 +7,7 @@
   import type { SettingBinding, SettingControl } from './types';
 
   // 設定の 1 項目（SettingRow + 部品）。部品の種類は control が決め、値は binding で読み書きする。
-  // 読み書きの先（どの設定・どのストア）はアプリが決めて渡す。binding が null なら何も出さない。
+  // 読み書きの先（どの設定・どのストア）は binding で受け取る。binding が null なら何も出さない。
 
   let {
     label,

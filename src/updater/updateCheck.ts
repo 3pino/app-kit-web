@@ -1,6 +1,6 @@
 import type { UpdateState } from './types';
 
-// Timing of background checks (pure functions, for an app which watches versions itself) and the update badge
+// Timing of background checks (pure functions, usable without Updater) and the update badge
 
 /** The interval of the periodic check after the start (6 hours). */
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;

@@ -11,7 +11,7 @@
 
   // Android の権限の確認。「Android の権限」の 1 行（足りないときは circle-exclamation-point）を押すと、項目ごとの確認が開く。
   // 足りないときは、1 つの「修正」のボタン。足りないものは Shizuku を通して付ける（設定画面へは案内しない）。
-  // 開いたとき・アプリに戻ったとき・項目が変わったときに確認し直す。Section で包むかどうかは、置く側が決める。
+  // 開いたとき・アプリに戻ったとき・項目が変わったときに確認し直す。Section では包まない。
   // Android 以外では置かない。
 
   let {
@@ -25,11 +25,11 @@
     items: { id: SettingId; name: string; description?: string }[];
     /** 確認と「修正」の仕組み（既定は tauri-plugin-shizuku） */
     backend?: SettingsBackend;
-    /** 「修正」の結果の表示（トーストなど） */
+    /** 「修正」の結果を表示する */
     notify?: (text: string, kind?: 'info' | 'error') => void;
-    /** 確認・「修正」のたびに、結果を受ける（アプリの状態を読み直すなど） */
+    /** 確認・「修正」のたびに、結果を受ける */
     onchange?: (result: ChecksResult) => void;
-    /** 足りないときは、項目を開いて見える位置まで移動する（ナビの印からたどる画面） */
+    /** 足りないときは、項目を開いて見える位置まで移動する */
     reveal?: boolean;
   } = $props();
 
@@ -61,7 +61,7 @@
     onchange?.(r);
   }
 
-  /** 確認し直す（置く側が bind:this で呼んでもよい） */
+  /** 確認し直す（bind:this で呼べる） */
   export async function refresh(): Promise<void> {
     if (fixing) return;
     try {

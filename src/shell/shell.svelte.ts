@@ -1,8 +1,8 @@
 // アプリの土台の状態（トースト・確認・拡大表示・戻る操作の層）。
-// 通知のアイコン（avatar）と、拡大表示の画像の型は、使う側が型の引数で決める。
-// 遷移の履歴（タブ・パネルなど）は持たない。戻る操作のうち遷移の部分は、呼び出し側が back() に渡す。
+// 通知のアイコン（avatar）と、拡大表示の画像の型は、型の引数で指定する。
+// 遷移の履歴（タブ・パネルなど）は持たない。戻る操作のうち遷移の部分は、back() の引数で受け取る。
 
-/** 通知 1 件。avatar は呼び出し側の型 */
+/** 通知 1 件。avatar の型は型の引数 */
 export type ShellToast<A = unknown> = {
   id: number;
   text: string;
@@ -78,7 +78,7 @@ export class Shell<A = unknown, I = unknown> {
 
   /**
    * 戻る操作（Android の戻るボタン・PC の Alt+←・画面の「戻る」ボタン）。
-   * 画像の全画面 → プラグインの層（新しい順）→ nav（呼び出し側の遷移の履歴）の順に 1 つ戻す。戻る先がなければ false
+   * 画像の全画面 → プラグインの層（新しい順）→ 引数の nav（遷移の履歴）の順に 1 つ戻す。戻る先がなければ false
    */
   back(nav: () => boolean): boolean {
     if (this.lightbox) {
@@ -99,7 +99,7 @@ export class Shell<A = unknown, I = unknown> {
     return nav();
   }
 
-  /** 戻る操作を何回できるか。navDepth は呼び出し側の遷移の履歴の深さ */
+  /** 戻る操作を何回できるか。navDepth は、back() の nav の履歴の深さ */
   backDepth(navDepth: number): number {
     return (this.lightbox ? 1 : 0) + this.pluginBack.length + navDepth;
   }

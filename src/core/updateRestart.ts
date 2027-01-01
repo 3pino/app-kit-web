@@ -1,7 +1,6 @@
 // The webview's side of tauri-plugin-update-restart (3pino/tauri-kit): work in progress, and what is saved before the
 // app quits for an update and restored at the next start.
-// The plugin keeps one set of hooks per webview and returns what was saved only once, so everything goes through here:
-// an app only passes its drafts, tabs and other screen state.
+// The plugin keeps one set of hooks per webview and returns what was saved only once, so everything goes through here.
 //
 // The WebView of an app in the background may not run. So what the parts hold is handed to the plugin as the app goes
 // there (and at each `changed()`), for it to save if this window cannot answer.
@@ -38,16 +37,16 @@ export type UpdateRestart = {
   work(kind: WorkKind, active: boolean): void;
   /**
    * What must not be lost (drafts, unsent messages, unsaved edits): `save` returns it for as long as it is needed, or null.
-   * Carried across an update, however late the next start is; storing it after the restore is the app's job. A `save`
+   * Carried across an update, however late the next start is; after the restore it is not kept here. A `save`
    * that throws or takes more than 3 seconds keeps the app from quitting. Returns the remover.
    *
    * `background` returns the same while the app is in the background, to be saved if it cannot answer then: it must not
-   * wait for anything or change anything. While a `keep` has none, the app has to answer for itself
+   * wait for anything or change anything. While a `keep` has none, this window has to answer
    */
   keep<T>(name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void;
   /**
    * What is on screen (a sub-page, a panel): not restored more than 10 minutes later. `background` is as for `keep`;
-   * without it, the part is left out when the app cannot answer. Returns the remover
+   * without it, the part is left out when this window cannot answer. Returns the remover
    */
   screen<T>(name: string, save: Save<T>, restore: Restore<T>, background?: Save<T>): () => void;
   /** The current tab of a `TabUi`, as screen state */

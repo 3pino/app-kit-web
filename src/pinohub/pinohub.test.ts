@@ -224,7 +224,7 @@ describe('表示の中身', () => {
       expect(unlisted(url), url).toBeNull();
     }
     expect(causeView(server({ serverPeer: 'offline' }), false)?.detail).toBe(ASK_ADMIN);
-    // サーバーのデバイスはオンライン: アプリが判定する
+    // サーバーのデバイスはオンライン: Pinohub からは分からない
     expect(title({})).toBeNull();
     // 古い Pinohub・OS の Tailscale・開発のアドレス: 分からない
     expect(title({ tailnet: '', serverPeer: 'unknown' })).toBeNull();

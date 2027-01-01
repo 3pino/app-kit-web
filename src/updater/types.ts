@@ -1,4 +1,4 @@
-// The state of an update (read by the screens).
+// The state of an update.
 
 export type UpdateState =
   | { kind: 'idle' }
@@ -23,8 +23,8 @@ export type DesktopUpdate = {
   body?: string | null;
   downloadAndInstall(onEvent: (ev: DesktopDownloadEvent) => void): Promise<void>;
   close(): Promise<void>;
-  // With tauri-plugin-update-restart, the app saves between the download and the install. A wrapper of `Update` passes
-  // these on
+  // With tauri-plugin-update-restart, the app saves between the download and the install. A wrapper of `Update` must
+  // pass these on
   /** Linux: the resource of the `Update`, for the plugin's download of the deb */
   rid?: number;
   /** Windows */

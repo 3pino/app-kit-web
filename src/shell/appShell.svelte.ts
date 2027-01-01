@@ -1,7 +1,7 @@
-// What every app's App.svelte starts the same way: viewport and zoom, the context menu,
+// The shared startup of a root component: viewport and zoom, the context menu,
 // external links, the developer tools key, back (Alt+Left and Android's back button), cancelling a confirmation with back,
 // and closing the open list of @3pino/ui-kit-web's Select with back.
-// Call it while App.svelte initializes (it uses onMount and $effect). Where the apps differ, an option keeps each one's behavior.
+// Call it while the component initializes (it uses onMount and $effect).
 import { setBackLayer, type BackLayer } from '@3pino/ui-kit-web';
 import { onMount, untrack } from 'svelte';
 import { isBackKey, startBackNav } from '../core/backNav';
@@ -14,7 +14,7 @@ import type { ShellConfirm } from './shell.svelte';
 export type AppShellOptions = {
   /** Back: how many steps back can go, and one step back (false when there is nothing to go back to). */
   nav: { depth(): number; back(): boolean };
-  /** The history state key for Android's back button ('offsaveDepth'). */
+  /** The history state key for Android's back button. */
   depthKey: string;
   /**
    * When back follows the WebView history (Android's back button):
@@ -25,10 +25,10 @@ export type AppShellOptions = {
   isMobile?: () => boolean;
   /**
    * Alt+Left on a PC goes back. 'handled' (default) stops the browser's own handling only when back went somewhere;
-   * 'always' always stops it; 'none' leaves the key to the app (an app with its own key map).
+   * 'always' always stops it; 'none' does not touch the key.
    */
   backKey?: 'handled' | 'always' | 'none';
-  /** Ctrl+Shift+I opens the developer tools (default true; desktop Tauri only). false: the app has its own key for it. */
+  /** Ctrl+Shift+I opens the developer tools (default true; desktop Tauri only). false: the key is left alone. */
   devtools?: boolean;
   /** F12 opens the developer tools as well as Ctrl+Shift+I (default true; ignored when `devtools` is false). */
   devtoolsF12?: boolean;

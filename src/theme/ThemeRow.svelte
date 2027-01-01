@@ -3,7 +3,7 @@
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import type { ThemeStore } from './theme.svelte';
 
-  // 設定の「テーマ」の行。右に、使っているテーマの名前。押したら ThemePage を開くのは置く側。
+  // 設定の「テーマ」の行。右に、使っているテーマの名前。押したときの操作（ThemePage を開くなど）は onclick で受け取る。
   // テーマを選択できない所では何も出さない
   let { theme, onclick }: { theme: ThemeStore; onclick: () => void } = $props();
 

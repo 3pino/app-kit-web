@@ -438,7 +438,7 @@ describe('Updater with tauri-plugin-update-restart on Android', () => {
     warn.mockRestore();
   });
 
-  // A cancel on the installer's screen, or Pinohub taking a while: the app cannot tell
+  // A cancel on the installer's screen, or an install that takes a while: the app cannot tell
   it('the button comes back when nothing replaced the app, also while saving again does not return', async () => {
     vi.useFakeTimers();
     const prepare = vi

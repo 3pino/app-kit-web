@@ -1,6 +1,6 @@
 /**
  * メッセージを左にスワイプして返信する操作の判定。
- * 画面の描画と指の追跡は使う側で行い、ここは数値の判定だけを持つ。
+ * 数値の判定だけを持つ（画面の描画と指の追跡はしない）。
  */
 
 import { SWIPE_LOCK_PX, swipeAxis, type SwipeAxis } from '@3pino/ui-kit-web/gesture';
@@ -31,7 +31,7 @@ export function swipeProgress(dx: number): number {
   return Math.min(1, Math.max(0, -dx) / SWIPE_TRIGGER_PX);
 }
 
-/** 横スクロールする行（画像の横並び）が、右の端まで動いているか。端まで行っていない間は、左の動きは行のスクロールに譲る。あふれていない行は端にある */
+/** 横スクロールする行が、右の端まで動いているか。端まで行っていない間は、左の動きは行のスクロールに譲る。あふれていない行は端にある */
 export function atScrollEnd(el: { scrollLeft: number; clientWidth: number; scrollWidth: number }): boolean {
   return el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
 }

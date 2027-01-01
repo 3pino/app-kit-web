@@ -1,7 +1,7 @@
 // ホットキーの文字（`Ctrl+Shift+Tab`）と、キーボードのイベントの対応。画面に依らない。
 // 書き方: 修飾キーを Ctrl・Alt・Shift の順に並べ、最後にキー（`T`・`F2`・`Enter`・`ArrowLeft`・`Escape`）を `+` でつなぐ。
 // 既定（オプションなし）: Ctrl には Mac の Cmd（Meta）も含める。英数字は、Shift・配列に依らず、キーの位置（code）で決める。
-// 使う側は、`HotkeyOptions` で規則を変えられる。
+// 規則は `HotkeyOptions` で変えられる。
 
 export type KeyEventLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & Partial<Pick<KeyboardEvent, 'code' | 'isComposing'>>;
 
@@ -9,7 +9,7 @@ export type KeyEventLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | '
 export type HotkeyOptions = {
   /** Meta（Windows キー・Cmd）。'fold'（既定）は Ctrl と同じに扱う。'separate' は Ctrl と別の修飾キー（`Meta`） */
   meta?: 'fold' | 'separate';
-  /** Ctrl の書き方（記録と正規化の出力）。'Ctrl'（既定）か 'Mod'（プラグインの manifest と同じ書き方） */
+  /** Ctrl の書き方（記録と正規化の出力）。'Ctrl'（既定）か 'Mod' */
   ctrl?: 'Ctrl' | 'Mod';
   /** 英字・数字を当てる元。'code'（既定。キーの位置だけ）か 'key-then-code'（押した文字が一致すれば当てる。だめならキーの位置） */
   letters?: 'code' | 'key-then-code';
@@ -151,7 +151,7 @@ function record(e: KeyEventLike, o: Resolved): void {
   loggedEvent = e;
 }
 
-/** アプリで使っているキーの一覧。連続のキーを照合するために、使う側が登録する */
+/** 使っているキーの一覧（registerHotkeySequences で登録したもの）。連続のキーの照合に使う */
 let registered: readonly string[] = [];
 
 /**

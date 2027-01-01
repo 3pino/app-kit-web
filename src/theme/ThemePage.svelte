@@ -15,8 +15,7 @@
   import { moveItem } from '@3pino/ui-kit-web/sortable';
   import type { ThemeChange, ThemeScope, ThemeStore } from './theme.svelte';
 
-  // テーマの画面（全アプリ共通）。「全アプリ」と「このアプリ」を切り替えて、使うテーマと順番を選ぶ。
-  // 開く所と、戻る操作は置く側
+  // テーマの画面。「全アプリ」と「このアプリ」を切り替えて、使うテーマと順番を選ぶ。
   let { theme, onback }: { theme: ThemeStore; onback: () => void } = $props();
 
   let tab = $state<ThemeScope>('all');
