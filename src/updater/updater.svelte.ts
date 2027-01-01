@@ -1,4 +1,5 @@
 import { isNewer } from '../core/semver';
+import { updateFailureLine, type UpdateStage } from './failure';
 import type { RestartPlugin, UpdateStatus } from './restartPlugin';
 import type { AndroidRelease, DesktopDownloadEvent, DesktopUpdate, UpdateState } from './types';
 
@@ -37,6 +38,8 @@ export type UpdateBackend = {
   installAndroid?(): Promise<boolean>;
   /** リリースのページを開く（手で入れる場合） */
   openReleasePage(): Promise<void>;
+  /** Keeps a failed update in the diagnostic log: `line` is `updateFailureLine`'s. Must not throw */
+  recordFailure?(line: string): void;
 };
 
 // Shown instead of what failed, which is in the words of the mechanism (mostly English); that goes to the log
@@ -47,6 +50,11 @@ const UPDATE_FAILED = 'アップデートできませんでした';
 function failureMessage(during: UpdateState['kind']): string {
   if (during === 'checking') return CHECK_FAILED;
   return during === 'downloading' ? DOWNLOAD_FAILED : UPDATE_FAILED;
+}
+
+function stageOf(during: UpdateState['kind']): UpdateStage {
+  if (during === 'checking') return 'check';
+  return during === 'downloading' ? 'download' : 'install';
 }
 
 /**
@@ -103,6 +111,7 @@ export class Updater {
       await this.refresh(false);
     } catch (e) {
       console.warn('update check failed:', e);
+      this.backend.recordFailure?.(updateFailureLine('check', e));
       this.state = opts.quiet ? { kind: 'idle' } : { kind: 'error', message: CHECK_FAILED };
     } finally {
       this.busy = false;
@@ -121,6 +130,9 @@ export class Updater {
       await this.apply?.();
     } catch (e) {
       console.warn('update failed:', e);
+      // Saving comes after the download, while the screen still shows that
+      const line = e instanceof NotSaved ? updateFailureLine('install', e, 'save') : updateFailureLine(stageOf(this.state.kind), e);
+      this.backend.recordFailure?.(line);
       this.state =
         e instanceof NotSaved
           ? { kind: 'error', message: e.message, unsaved: true }

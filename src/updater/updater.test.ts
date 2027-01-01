@@ -121,6 +121,28 @@ describe('Updater（状態の機械）', () => {
     warn.mockRestore();
   });
 
+  it('records the stage and the kind of a failed check or download', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const recordFailure = vi.fn();
+    const offline = backend({ checkDesktop: async () => { throw 'error sending request for url (u)'; }, recordFailure });
+    await new Updater(offline, true).check({ quiet: true });
+
+    const broken: DesktopUpdate = {
+      ...fakeDesktop('1.1.0', []),
+      downloadAndInstall: async () => {
+        throw '`Download request failed with status: 404 Not Found`';
+      },
+    };
+    const u = new Updater(backend({ checkDesktop: async () => broken, recordFailure }), true);
+    await u.check();
+    await u.install();
+    expect(recordFailure.mock.calls).toEqual([
+      ['update-failed stage=check kind=network'],
+      ['update-failed stage=download kind=http status=404'],
+    ]);
+    warn.mockRestore();
+  });
+
   it('Android: APK が無ければ、確認の失敗にする', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const u = new Updater(

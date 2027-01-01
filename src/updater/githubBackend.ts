@@ -5,6 +5,7 @@
 // Tauri の API は、使うときに読み込む（Tauri 以外・試験では読まれない）。
 import { isAndroid, isTauri } from '../core/platform';
 import { invokeNative } from '../core/nativeInvoke';
+import { diagBackend } from '../diag/client';
 import { tauriRestartPlugin } from './restartPlugin';
 import type { AndroidRelease } from './types';
 import { Updater, type UpdateBackend, type UpdaterOptions } from './updater.svelte';
@@ -94,9 +95,10 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
       } catch {
         return latestWithoutApi();
       }
-      if (res.status === 404) throw new Error('リリースが見つかりません');
+      // `status` is what the diagnostic log keeps of these
+      if (res.status === 404) throw Object.assign(new Error('リリースが見つかりません'), { status: res.status });
       if (res.status === 403 || res.status === 429) return latestWithoutApi();
-      if (!res.ok) throw new Error('GitHub に接続できません');
+      if (!res.ok) throw Object.assign(new Error('GitHub に接続できません'), { status: res.status });
       return (await res.json()) as AndroidRelease;
     },
     async canInstallAndroid() {
@@ -124,6 +126,10 @@ export function createGithubUpdateBackend(opts: GithubUpdateBackendOptions): Upd
       guard();
       const { again } = await invokeNative<{ again?: boolean }>(PLUGIN, 'install');
       return !again;
+    },
+    recordFailure(line) {
+      // Without the diag plugin there is no log to write to
+      if (isTauri()) void diagBackend.writeBatch([{ level: 'warn', scope: 'update', message: line }]).catch(() => {});
     },
     async openReleasePage() {
       const { openUrl } = await import('@tauri-apps/plugin-opener');
