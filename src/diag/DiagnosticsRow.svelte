@@ -2,7 +2,6 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
 
-  // Settings row placed inside <Section title="アプリについて"> below UpdateSettings.
   let {
     onclick,
     class: className = '',

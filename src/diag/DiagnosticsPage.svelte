@@ -34,7 +34,7 @@
     context?: () => ContextInput;
     notify?: NotifyFn;
     onback?: () => void;
-    /** Optional app-specific rows rendered below the preview (e.g. Pinohub external IP check). */
+    /** Optional app-specific rows rendered below the preview. */
     extra?: Snippet;
   } = $props();
 

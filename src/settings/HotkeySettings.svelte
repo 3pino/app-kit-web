@@ -13,7 +13,7 @@
     icon?: IconRef;
   }
 
-  /** 画面の文言・振る舞いの選び方（省くと既定。既定は、この画面が最初からしていたこと） */
+  /** 画面の文言・振る舞いの選び方（省くと既定） */
   export interface HotkeyScreenOptions {
     /** マウスの「戻る」「進む」のボタンを記録するか（既定 true） */
     mouse?: boolean;
@@ -166,7 +166,6 @@
     if (!text) return;
     e.preventDefault();
     e.stopPropagation();
-    // マウスのボタンは、押したキーとして足す（連続を記録しないときは、すぐ確定）
     take(id, text);
   }
 

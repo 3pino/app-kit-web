@@ -1,6 +1,6 @@
 /**
  * ファイルをドロップしたときに、WebView がそのファイルへ移動してしまう（画像を全画面で開く）のを
- * document 全体で止める。受け取りは ChatView が行うので、ここでは既定の動作だけを止める。
+ * document 全体で止める。受け取りは使う側が行うので、ここでは既定の動作だけを止める。
  * 文字（テキストやリンク）を入力欄へ入れる既定の動きは残す（ファイルのパスは、ここで止める）。
  */
 
@@ -10,7 +10,6 @@ function isFileDrag(e: DragEvent): boolean {
   return types.includes('Files') || types.includes('text/uri-list');
 }
 
-/** 入力欄の上へのリンク（URI）のドロップは、ふつうに文字として入れる */
 function shouldBlock(e: DragEvent): boolean {
   if (!isFileDrag(e)) return false;
   const types = [...(e.dataTransfer?.types ?? [])];

@@ -76,13 +76,10 @@ export function startAppShell(opts: AppShellOptions): void {
 
   onMount(() => {
     const previousBackLayer = backLayer ? setBackLayer(backLayer) : null;
-    // Keep the app as tall as the visible area (keyboard included); block pinch and Ctrl+wheel zoom.
     const stopViewport = startViewportSync();
     const stopZoom = startZoomGuard();
-    // No WebView context menu (reload, save, print, ...); inputs keep theirs.
     const stopMenu = startContextMenuGuard();
 
-    // External links open in the default browser.
     const onClick = (e: MouseEvent) => {
       const href = externalLinkHref(e, location.origin);
       if (!href) return;
@@ -92,13 +89,12 @@ export function startAppShell(opts: AppShellOptions): void {
     document.addEventListener('click', onClick);
 
     const onKey = (e: KeyboardEvent) => {
-      // Developer tools, release builds included (desktop only).
+      // Developer tools open in release builds too.
       if (devtools && isTauri() && !isAndroid() && isDevtoolsKey(e, f12)) {
         e.preventDefault();
         void import('@tauri-apps/api/core').then(({ invoke }) => invoke('open_devtools'));
         return;
       }
-      // Alt+Left on a PC: same as Android's back.
       if (backKey === 'none' || isAndroid() || !isBackKey(e)) return;
       if (backKey === 'always') {
         e.preventDefault();
@@ -119,7 +115,6 @@ export function startAppShell(opts: AppShellOptions): void {
     };
   });
 
-  // An open confirmation is cancelled by back.
   const confirmLayer = opts.confirmLayer;
   if (confirmLayer) {
     $effect(() => {
@@ -129,7 +124,6 @@ export function startAppShell(opts: AppShellOptions): void {
     });
   }
 
-  // Back follows the WebView history: Android's back button closes layers one by one, then the app goes to the background.
   $effect(() => {
     if (!backNavActive(opts.backNav, opts.isMobile?.() ?? false, isAndroid())) return;
     const nav = startBackNav(opts.nav, history, window, { depthKey: opts.depthKey });

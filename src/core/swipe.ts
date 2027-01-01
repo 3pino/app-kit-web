@@ -1,9 +1,8 @@
 /**
  * メッセージを左にスワイプして返信する操作の判定。
- * 画面の描画と指の追跡は MessageItem.svelte の側で行い、ここは数値の判定だけを持つ。
+ * 画面の描画と指の追跡は使う側で行い、ここは数値の判定だけを持つ。
  */
 
-// 横か縦かを決める判定（swipeAxis・SWIPE_LOCK_PX）は、共有の UI 部品（並べ替えの部品と同じ判定）にある
 import { SWIPE_LOCK_PX, swipeAxis, type SwipeAxis } from '@3pino/ui-kit-web/gesture';
 export { SWIPE_LOCK_PX, swipeAxis, type SwipeAxis };
 
@@ -23,7 +22,6 @@ export function swipeOffset(dx: number): number {
   return eased === 0 ? 0 : -Math.min(eased, SWIPE_MAX_PX);
 }
 
-/** 離したときに返信が発動するか */
 export function swipeTriggered(dx: number): boolean {
   return -dx >= SWIPE_TRIGGER_PX;
 }

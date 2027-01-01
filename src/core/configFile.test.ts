@@ -65,25 +65,21 @@ describe('subscribeConfigFile', () => {
       onError: (msg) => errors.push(msg),
     });
 
-    // Different file is ignored.
     events.emit(CONFIG_CHANGED_EVENT, {
       path: 'C:/Users/a/.3pino-works/other/settings.jsonc',
       value: { v: 99 },
       revision: 1,
     });
-    // Matching file with normalized slash separator is delivered.
     events.emit(CONFIG_CHANGED_EVENT, {
       path: 'C:/Users/a/.3pino-works/offsave/settings.jsonc',
       value: { v: 2 },
       revision: 2,
     });
-    // Stale revision is ignored.
     events.emit(CONFIG_CHANGED_EVENT, {
       path: 'C:\\Users\\a\\.3pino-works\\offsave\\settings.jsonc',
       value: { v: 1 },
       revision: 1,
     });
-    // Error for matching file is delivered.
     events.emit(CONFIG_ERROR_EVENT, {
       path: 'C:/Users/a/.3pino-works/offsave/settings.jsonc',
       message: 'syntax error',

@@ -36,7 +36,7 @@ export interface ChecksResult {
   items: SettingResult[];
 }
 
-/** 確認と「修正」の仕組み。普通は `shizukuBackend`。画面を別のプロセスで動かすアプリ（pinohub）は、自分の経路を渡す */
+/** 確認と「修正」の仕組み。普通は `shizukuBackend`。画面を別のプロセスで動かすアプリは、自分の経路を渡す */
 export interface SettingsBackend {
   check(items: SettingId[]): Promise<ChecksResult>;
   fix(items: SettingId[]): Promise<ChecksResult>;
