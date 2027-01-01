@@ -46,6 +46,7 @@
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import type { Snippet } from 'svelte';
   import { formatHotkey, hotkeyFromEvent, hotkeyFromMouse, normalizeHotkey, shadowedHotkeys, type HotkeyOptions } from '../core/hotkeys';
   import KeyRecordDialog from './KeyRecordDialog.svelte';
@@ -233,7 +234,7 @@
         {#each keys(c.id) as k (k)}
           <kbd class="kbd hotkey-chip">
             {formatHotkey(k)}
-            <button type="button" class="hotkey-remove" aria-label={labelRemove(c.name, k)} title="外す" onclick={() => remove(c.id, k)}><X size={12} /></button>
+            <button type="button" class="hotkey-remove" aria-label={labelRemove(c.name, k)} {@attach tooltip('外す')} onclick={() => remove(c.id, k)}><X size={12} /></button>
           </kbd>
         {:else}
           <span class="muted hotkey-none">なし</span>
@@ -244,7 +245,7 @@
         <IconButton
           class="hotkey-reset"
           label={labelReset(c.name)}
-          title="既定に戻す"
+          {@attach tooltip('既定に戻す')}
           iconSize={16}
           disabled={!isCustom(c.id)}
           onclick={() => reset(c.id)}><RotateCcw size={16} /></IconButton
@@ -252,7 +253,7 @@
         <IconButton
           class="hotkey-add"
           label={labelAdd(c.name)}
-          title={recording === c.id ? '記録をやめる' : 'キーを追加'}
+          {@attach tooltip(recording === c.id ? '記録をやめる' : 'キーを追加')}
           active={recording === c.id}
           onclick={() => {
             if (recording === c.id) stop();

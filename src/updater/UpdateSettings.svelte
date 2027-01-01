@@ -6,6 +6,7 @@
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import type { UpdateState } from './types';
 
   // 設定の「バージョン」の行と、アップデートの状態の表示・操作（確認・アップデート・許可の案内・リリースページ）。
@@ -55,7 +56,7 @@
     <div class="update-version-control">
       <span class="update-version">{updater.supported ? (updater.version ? `v${updater.version}` : '…') : '開発版'}</span>
       {#if updater.supported}
-        <IconButton class="update-check" label="アップデートを確認" title="アップデートを確認" disabled={busy} onclick={checkUpdate}>
+        <IconButton class="update-check" label="アップデートを確認" {@attach tooltip('アップデートを確認')} disabled={busy} onclick={checkUpdate}>
           <RefreshCw size={18} class={st.kind === 'checking' ? 'spin' : ''} />
         </IconButton>
       {/if}

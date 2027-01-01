@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { setBackLayer } from '@3pino/ui-kit-web';
+import { setBackLayer, TOOLTIP_DELAY_MS } from '@3pino/ui-kit-web';
 import { openBackLayer } from '../../node_modules/@3pino/ui-kit-web/src/overlay';
 import AppShellHost from '../test-support/AppShellHost.svelte';
 import { TabUi } from './tabUi.svelte';
@@ -40,6 +40,17 @@ describe('startAppShell', () => {
     const ui = new TabUi<string>('home');
     start(ui, { backKey: 'always' });
     expect(altLeft().defaultPrevented).toBe(true);
+  });
+
+  it('draws the tooltips, of a title set by a plugin too', () => {
+    vi.useFakeTimers();
+    start(new TabUi<string>('home'));
+    const el = document.body.appendChild(document.createElement('div'));
+    el.title = 'from a plugin';
+    el.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+    expect(document.querySelector('.tooltip')?.textContent).toBe('from a plugin');
+    vi.useRealTimers();
   });
 
   it("backKey 'none' leaves Alt+Left to the app", () => {
