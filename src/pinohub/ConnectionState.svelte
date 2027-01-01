@@ -20,7 +20,6 @@
     class: className = '',
   }: {
     view: ConnectionView;
-    /** ボタンを押した */
     onaction?: () => void;
     class?: string;
   } = $props();

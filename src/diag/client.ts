@@ -51,7 +51,6 @@ const KNOWN_ERROR_KINDS = new Set<DiagSendErrorKind>([
   'server',
 ]);
 
-/** Parses a structured error returned by `plugin:diag|diag_send`. */
 export function parseSendError(err: unknown): DiagSendError | null {
   if (!err || typeof err !== 'object') return null;
   const obj = err as Record<string, unknown>;
@@ -66,7 +65,6 @@ export function parseSendError(err: unknown): DiagSendError | null {
   return null;
 }
 
-/** Maps a `diag_send` error to a concise Japanese message for toast display. */
 export function sendErrorText(err: unknown): string {
   const parsed = parseSendError(err);
   if (!parsed) return '送信できませんでした';
@@ -88,7 +86,6 @@ export function sendErrorText(err: unknown): string {
   }
 }
 
-/** Formats a byte count for the preview header (e.g. `1.8 KB`, `1.2 MB`). */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
   if (bytes < 1024) return `${Math.round(bytes)} B`;

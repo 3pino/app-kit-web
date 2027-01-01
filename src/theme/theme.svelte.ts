@@ -34,7 +34,7 @@ export type ThemeChange =
   | { kind: 'same'; same: boolean }
   | { kind: 'order'; order: string[] };
 
-/** 他の場所で持っていたテーマ（Disnans のサーバーのテーマ）の取り込み */
+/** 他の場所で持っていたテーマ（Disnans のサーバーのテーマ）の取り込み。各 PC で Disnans 0.2.107 以降を一度開いた後は、消せる */
 export interface ThemeImport {
   id: string;
   name: string;

@@ -1,8 +1,7 @@
 // ホットキーの文字（`Ctrl+Shift+Tab`）と、キーボードのイベントの対応。画面に依らない。
 // 書き方: 修飾キーを Ctrl・Alt・Shift の順に並べ、最後にキー（`T`・`F2`・`Enter`・`ArrowLeft`・`Escape`）を `+` でつなぐ。
 // 既定（オプションなし）: Ctrl には Mac の Cmd（Meta）も含める。英数字は、Shift・配列に依らず、キーの位置（code）で決める。
-// 使う側は、`HotkeyOptions` で規則を変えられる（Meta を別の修飾キーにする・Ctrl を `Mod` と書く・押した文字で当てる・`+` を `Plus` と書く）。
-// 既定のときの結果は、オプションを足す前と同じ。
+// 使う側は、`HotkeyOptions` で規則を変えられる。
 
 export type KeyEventLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & Partial<Pick<KeyboardEvent, 'code' | 'isComposing'>>;
 
@@ -60,7 +59,6 @@ function keyFromEvent(e: KeyEventLike, o: Resolved, byKey: boolean): string | nu
   return [...modifiers(e.ctrlKey, e.metaKey, e.altKey, e.shiftKey, o), base].join('+');
 }
 
-/** マウスのボタンのイベント（戻る・進むのボタン） */
 export type MouseEventLike = Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
 /** マウスの「戻る」（4 番目）「進む」（5 番目）のボタンから、ホットキーの文字（`Mouse4`・`Mouse5`）を作る。他のボタンは null */
@@ -70,7 +68,6 @@ export function hotkeyFromMouse(e: MouseEventLike, opts?: HotkeyOptions): string
   return [...modifiers(e.ctrlKey, e.metaKey, e.altKey, e.shiftKey, resolve(opts)), base].join('+');
 }
 
-/** マウスのボタンが、ホットキーのどれかに当たるか */
 export function matchesMouse(e: MouseEventLike, keys: readonly string[], opts?: HotkeyOptions): boolean {
   const pressed = hotkeyFromMouse(e, opts);
   return pressed !== null && keys.some((k) => normalizeHotkey(k, opts) === pressed);
@@ -123,8 +120,7 @@ function normalizeChord(text: string, o: Resolved): string | null {
   return [...order.filter((m) => mod.has(m)).map((m) => (m === 'Ctrl' ? ctrlName : m)), base].join('+');
 }
 
-// ---- 連続して押すキー（`G G`）。押したキーの控え。時間では切れない ----
-
+// 連続して押すキー（`G G`）の、押したキーの控え
 type Pressed = { byCode: string; byKey: string | null };
 let pressedLog: Pressed[] = [];
 /** 控えに入れたイベント（同じイベントを、操作ごとに何度も照合するので、1 回だけ入れる） */

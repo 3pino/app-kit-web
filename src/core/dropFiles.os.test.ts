@@ -1,10 +1,6 @@
-// OS からのフォルダ・ファイルのドロップの入力（dropFiles.ts）の試験。
-// 既存の純粋関数（座標・矩形・ファイル名・MIME）は dropFiles.test.ts（HEAD）にある。
-// ここで確かめるのは dropFiles.ts の関数だけ:
+// OS からのフォルダ・ファイルのドロップの入力（dropFiles.ts）の試験:
 //   - Linux: Rust が列挙した根（os_drop_list）と、1 ファイルずつの読取（os_drop_read）・解放（os_drop_release）の呼び方
 //   - Windows: HTML5 の入口（FileSystemEntry）から平らにする走査、上限、同名の根の付け替え
-// 検証していないもの: コンポーネント内の upload・mkdir の順序と中止、finally での解放（ChatView・FileExplorer 側の関数で、この試験からは呼ばない）。
-// Rust 側の列挙・読取の試験は app/src-tauri/src/os_drop_walk.rs（rustc --test）と os_drop_sessions.rs にある。
 import { describe, expect, it, vi } from 'vitest';
 import {
   dropRootsOf,
