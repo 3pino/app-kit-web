@@ -1,6 +1,7 @@
 /** The WebView side of the developer CLI plugin (`tauri-plugin-dev` in 3pino/tauri-kit). */
 import { isDesktopWindowsOrLinuxTauri } from '../core/platform';
 import { captureDom, type DomQuery } from './devDom';
+import { startDevLog } from './devLog';
 
 export const DEV_CLI_DOM_EVENT = 'dev-cli:dom-request';
 export const DEV_CLI_MOBILE_EVENT = 'dev-cli:mobile-request';
@@ -24,6 +25,8 @@ export type DevCliBridgeOptions = {
 /** Answers requests until the returned function is called. */
 export async function startDevCliBridge(options: DevCliBridgeOptions = {}): Promise<() => void> {
   if (!isDesktopWindowsOrLinuxTauri()) return () => {};
+  // `logs` of the developer CLI needs no request of its own: `eval` reads what is kept here
+  startDevLog();
   const { listen } = await import('@tauri-apps/api/event');
   const { invoke } = await import('@tauri-apps/api/core');
   const answer = <T>(event: string, run: (query: T) => unknown) =>
