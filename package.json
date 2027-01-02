@@ -141,7 +141,7 @@
   },
   "devDependencies": {
     "@3pino/design-system": "github:3pino/design-system#v0.12.3",
-    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.10",
+    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.11",
     "@lucide/svelte": "^1.74.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/api": "^2.12.2",
